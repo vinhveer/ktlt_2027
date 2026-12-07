@@ -1,47 +1,78 @@
 #include <stdio.h>
 
-int main()
+void sapXep(int a[], int n)
 {
-    int n, s, t[30], chon[30];
-    int dem = 0;
-
-    printf("Nhap n va s: ");
-    scanf("%d%d", &n, &s);
-
-    printf("Nhap cac menh gia:\n");
-    for (int i = 0; i < n; i++)
-        scanf("%d", &t[i]);
-
     for (int i = 0; i < n - 1; i++)
         for (int j = i + 1; j < n; j++)
-            if (t[i] < t[j]) {
-                int temp = t[i];
-                t[i] = t[j];
-                t[j] = temp;
+            if (a[i] < a[j])
+            {
+                int temp = a[i];
+                a[i] = a[j];
+                a[j] = temp;
             }
+}
 
-    int conLai = s;
+void nhapMang(int a[], int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+       printf("a[%d] = ", i);
+       scanf("%d", &a[i]);
+    }
+}
 
-    for (int i = 0; i < n; i++) {
-        if (t[i] <= conLai) {
+void inMang(int a[], int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+       printf("%d ", a[i]);
+    }
+}
+
+int thamLam(int t[], int chon[], int S, int n)
+{
+    int dem = 0;
+    int conLai = S;
+    for (int i = 0; i < n; i++)
+    {
+        if (t[i] <= conLai)
+        {
             chon[dem] = t[i];
             dem++;
             conLai -= t[i];
         }
 
         if (conLai == 0)
-            break;
+        {
+            return dem;
+        }
     }
 
-    if (conLai != 0) {
-        printf("-1\n");
-    } else {
-        printf("So to tien: %d\n", dem);
-        printf("Cac to tien da chon: ");
+    return 0;
+}
 
-        for (int i = 0; i < dem; i++)
-            printf("%d ", chon[i]);
-    }
+int main()
+{
+    int n;
+    int t[20], chon[20];
+    int S;
+
+    do
+    {
+        printf("N = ");
+        scanf("%d", &n);
+    } while (n > 20);
+
+    printf("S = ");
+    scanf("%d", &S);
+    
+    nhapMang(t, n);
+    sapXep(t, n);
+
+    int soToTien = thamLam(t, chon, S, n);
+
+    printf("So to tien duoc chon la: %d\n", soToTien);
+    inMang(chon, soToTien);
 
     return 0;
 }
