@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TH5 – Đệ quy, chia để trị, tham lam</title>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fcfcfb; --card: #fff; --text: #111; --muted: #6b6a66; --border: rgb(0 0 0 / 14%);
+  --accent: #1c64c4; --accent-bg: #d6e7fc; --base: #f1f3f5; --win: #e8590c; --bad: #e03131;
+  --take: #2b8a3e; --green: #2f9e44; --hot: #ffe9a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414; --card: #1c1c1b; --text: #f0efec; --muted: #9d9c94; --border: rgb(255 255 255 / 14%);
+    --accent: #6da7ec; --accent-bg: #0e3466; --base: #262625; --win: #ff922b; --bad: #ff6b6b;
+    --take: #2f9e44; --green: #51cf66; --hot: #4d3d00;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+       background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+.mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.deck { flex: 1; overflow: hidden; }
+.track { display: flex; height: 100%; transition: transform .45s ease; }
+.slide { flex: 0 0 100vw; height: 100%; padding: 22px 36px 12px; display: flex; flex-direction: column; gap: 14px; }
+.sh { display: flex; align-items: flex-end; gap: 16px; }
+.sh .kicker { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sh h2 { font-size: 26px; font-weight: 650; }
+.sh h2 span { color: var(--accent); }
+.sh h2 code { font: 500 18px ui-monospace, Menlo, monospace; color: var(--muted); margin-left: 8px; }
+.sh .data { margin-left: auto; color: var(--muted); font: 14px ui-monospace, Menlo, monospace; }
+.sb { flex: 1; min-height: 0; display: flex; gap: 24px; }
+
+pre.code { flex: 0 0 40%; overflow: auto; background: var(--card); border: 1px solid var(--border);
+           border-radius: 10px; padding: 12px 8px; font-size: 14px; line-height: 1.55; }
+.ln { display: block; padding: 0 8px; border-left: 3px solid transparent; white-space: pre; min-height: 1.55em; }
+.ln.hot { background: var(--hot); border-left-color: var(--win); font-weight: 650; }
+.cm { color: var(--muted); }
+
+.viz { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+.fitbox { position: relative; flex: 0 0 auto; }
+.fit { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
+
+.msg { font-size: 22px; text-align: center; min-height: 1.6em; }
+.msg .ph { display: inline-block; font-size: 15px; font-weight: 600; padding: 1px 10px; border-radius: 99px;
+           background: var(--accent-bg); color: var(--accent); margin-right: 8px; vertical-align: 2px; }
+.msg .d { font-family: ui-monospace, Menlo, monospace; }
+.res { font: 600 24px ui-monospace, Menlo, monospace; color: var(--green); min-height: 1.5em; }
+
+/* dải phần tử */
+.strip { display: flex; }
+.cell { width: 56px; text-align: center; }
+.cell .ix { font-size: 11px; color: var(--muted); height: 18px; }
+.cell .v { margin: 0 2px; height: 46px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px;
+           font: 600 19px ui-monospace, Menlo, monospace; background: var(--card); transition: background .2s; }
+.cell.in .v { background: var(--accent-bg); border-color: var(--accent); }
+.cell.mk .v { box-shadow: inset 0 0 0 2px var(--win); }
+.cell.pick .v, .cell.ok .v, .cell.take .v { background: var(--take); color: #fff; border-color: var(--take); }
+.cell.bad .v { background: var(--bad); color: #fff; border-color: var(--bad); }
+.cell.skip .v { opacity: .35; text-decoration: line-through; }
+.cell.cur .v { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cell .pt { height: 20px; font: 700 13px ui-monospace, Menlo, monospace; color: var(--accent); }
+
+/* cây chia để trị */
+.dc { display: flex; flex-direction: column; gap: 14px; }
+.tree { position: relative; }
+.nd { position: absolute; height: 44px; border: 1px solid var(--border); border-radius: 7px; background: var(--card);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.nd .rg { font-size: 10px; color: var(--muted); }
+.nd .val { font: 700 16px ui-monospace, Menlo, monospace; }
+.nd .val small { font-size: 10px; font-weight: 500; color: var(--muted); }
+.nd.pending { border-style: dashed; }
+.nd.wait { border-color: var(--accent); }
+.nd.done { background: var(--base); }
+.nd.act { outline: 3px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
+.nd.dep { box-shadow: 0 0 0 2px var(--win); }
+.nd.fresh { animation: pop .3s ease-out; }
+@keyframes pop { from { transform: scale(1.15); } }
+
+/* đối xứng */
+.pal { display: flex; gap: 40px; align-items: flex-start; }
+.stack { display: flex; flex-direction: column-reverse; gap: 4px; min-width: 170px; }
+.stack div { font: 14px ui-monospace, Menlo, monospace; padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.stack div.top { border-color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+.stack div b { color: var(--green); float: right; margin-left: 10px; }
+.stack .cap { border: none; background: none; color: var(--muted); font-size: 12px; padding: 0; }
+
+/* tham lam */
+.gr { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 560px; }
+.gbar { width: 100%; height: 42px; display: flex; border: 2px dashed var(--border); border-radius: 8px; overflow: hidden; }
+.gbar .seg { background: var(--take); color: #fff; display: grid; place-items: center; font: 700 15px ui-monospace, Menlo, monospace;
+             border-right: 2px solid var(--bg); }
+.glab { display: flex; justify-content: space-between; width: 100%; font-size: 13px; color: var(--muted); margin-top: -12px; }
+.left { font-size: 18px; }
+.left b { font: 700 28px ui-monospace, Menlo, monospace; color: var(--accent); margin-left: 6px; }
+
+/* thanh điều khiển */
+.bar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 36px; border-top: 1px solid var(--border); position: relative; }
+.bar button { font: inherit; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border);
+              background: var(--card); color: var(--text); cursor: pointer; }
+.bar button.next { background: var(--accent); border-color: var(--accent); color: #fff; padding: 5px 20px; }
+.bar button:disabled { opacity: .35; cursor: default; }
+.dots { display: flex; align-items: center; gap: 6px; margin: 0 auto; font-size: 13px; color: var(--muted); }
+.dots .g { margin: 0 4px 0 12px; }
+.dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; cursor: pointer; font-size: 12px; }
+.dot.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.counter { color: var(--muted); font-size: 13px; min-width: 90px; text-align: right; }
+.cfg { position: absolute; right: 36px; bottom: 56px; background: var(--card); border: 1px solid var(--border);
+       border-radius: 10px; padding: 14px; display: none; gap: 7px; flex-direction: column; font-size: 13px; }
+.cfg.on { display: flex; }
+.cfg input { font: 13px ui-monospace, Menlo, monospace; padding: 4px 8px; border: 1px solid var(--border);
+             border-radius: 6px; background: var(--bg); color: var(--text); width: 170px; }
+.cfg label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.cfg .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="deck"><div class="track"></div></div>
+
+<div class="bar">
+  <button class="prev" title="←">◀</button>
+  <button class="next" title="→ / Space">Tiến ▶</button>
+  <button class="skip" title="Shift + →">⏭ Hết slide</button>
+  <div class="dots"></div>
+  <span class="counter"></span>
+  <button class="gear" title="Đổi dữ liệu">⚙</button>
+  <div class="cfg">
+    <b>Bài 1</b>
+    <label>Mảng a <input id="in-a" value="3 7 3 1 9 3"></label>
+    <label>x <input id="in-x" value="3"></label>
+    <b>Bài 2</b>
+    <label>Chuỗi (câu a, c) <input id="in-s" value="banana"></label>
+    <label>Ký tự c <input id="in-c" value="a"></label>
+    <label>Chuỗi (câu b) <input id="in-p" value="racecar"></label>
+    <b>Bài 3</b>
+    <label>Tờ tiền t <input id="in-t" value="5 1 20 2 10 50"></label>
+    <label>S <input id="in-S" value="37"></label>
+    <b>Bài 4</b>
+    <label>Quả cân w <input id="in-w" value="3 7 2 5 4"></label>
+    <label>M <input id="in-M" value="10"></label>
+    <span class="err"></span>
+    <button class="apply">Áp dụng</button>
+  </div>
+</div>
+
+<script>
+/* ===== Code (giữ nguyên từ mock_th5_bai*.cpp). [tag, dòng] — tag được tô khi frame chỉ tới ===== */
+const CODE = {
+  tong: [
+    ['', 'int tongPhanTu(int a[], int left, int right)'],
+    ['', '{'],
+    ['b', '    if (left == right)'],
+    ['b', '        return a[left];'],
+    ['', ''],
+    ['d', '    int mid = (left + right) / 2;'],
+    ['', ''],
+    ['d', '    int tongTrai = tongPhanTu(a, left, mid);'],
+    ['d', '    int tongPhai = tongPhanTu(a, mid + 1, right);'],
+    ['', ''],
+    ['c', '    return tongTrai + tongPhai;'],
+    ['', '}'],
+    ['', ''],
+    ['m', '<span class="cm">// main:</span> tongPhanTu(a, 0, n - 1);'],
+  ],
+  dem: [
+    ['', 'int soLanXuatHienX(int a[], int left, int right, int x)'],
+    ['', '{'],
+    ['b', '    if (left == right)'],
+    ['b', '        if (a[left] == x)'],
+    ['b', '            return 1;'],
+    ['b', '        else'],
+    ['b', '            return 0;'],
+    ['', ''],
+    ['d', '    int mid = (left + right) / 2;'],
+    ['', ''],
+    ['d', '    int soLanTrai = soLanXuatHienX(a, left, mid, x);'],
+    ['d', '    int soLanPhai = soLanXuatHienX(a, mid + 1, right, x);'],
+    ['', ''],
+    ['c', '    return soLanTrai + soLanPhai;'],
+    ['', '}'],
+    ['', ''],
+    ['m', '<span class="cm">// main:</span> soLanXuatHienX(a, 0, n - 1, x);'],
+  ],
+  min: [
+    ['', 'int phanTuNhoNhat(int a[], int left, int right)'],
+    ['', '{'],
+    ['b', '    if (left == right)'],
+    ['b', '        return left;'],
+    ['', ''],
+    ['d', '    int mid = (left + right) / 2;'],
+    ['', ''],
+    ['d', '    int viTriMinLeft = phanTuNhoNhat(a, left, mid);'],
+    ['d', '    int viTriMinRight = phanTuNhoNhat(a, mid + 1, right);'],
+    ['', ''],
+    ['c', '    if (a[viTriMinLeft] &lt;= a[viTriMinRight])'],
+    ['c', '        return viTriMinLeft;'],
+    ['', ''],
+    ['c', '    return viTriMinRight;'],
+    ['', '}'],
+    ['', ''],
+    ['m', '<span class="cm">// main:</span> phanTuNhoNhat(a, 0, n - 1);'],
+  ],
+  demKyTu: [
+    ['', 'int demKyTu(char chuoi[], int l, int r, char c)'],
+    ['', '{'],
+    ['', '    if (l &gt; r)'],
+    ['', '        return 0;'],
+    ['', ''],
+    ['b', '    if (l == r)'],
+    ['b', '        return chuoi[l] == c;'],
+    ['', ''],
+    ['d', '    int mid = (l + r) / 2;'],
+    ['', ''],
+    ['c', '    return demKyTu(chuoi, l, mid, c)'],
+    ['c', '         + demKyTu(chuoi, mid + 1, r, c);'],
+    ['', '}'],
+    ['', ''],
+    ['m', '<span class="cm">// main:</span> demKyTu(chuoi, 0, n - 1, c);'],
+  ],
+  doiXung: [
+    ['', 'int doiXung(char chuoi[], int l, int r)'],
+    ['', '{'],
+    ['b1', '    if (l &gt;= r)'],
+    ['b1', '        return 1;'],
+    ['', ''],
+    ['b2', '    if (chuoi[l] != chuoi[r])'],
+    ['b2', '        return 0;'],
+    ['', ''],
+    ['rec', '    return doiXung(chuoi, l + 1, r - 1);'],
+    ['', '}'],
+    ['', ''],
+    ['m', '<span class="cm">// main:</span> doiXung(chuoi, 0, n - 1);'],
+  ],
+  nhieu: [
+    ['', 'char timNhieuNhat(char chuoi[], int l, int r, int n)'],
+    ['', '{'],
+    ['b', '    if (l == r)'],
+    ['b', '        return chuoi[l];'],
+    ['', ''],
+    ['d', '    int mid = (l + r) / 2;'],
+    ['', ''],
+    ['d', '    char c1 = timNhieuNhat(chuoi, l, mid, n);'],
+    ['d', '    char c2 = timNhieuNhat(chuoi, mid + 1, r, n);'],
+    ['', ''],
+    ['c', '    int dem1 = demKyTu(chuoi, 0, n - 1, c1);'],
+    ['c', '    int dem2 = demKyTu(chuoi, 0, n - 1, c2);'],
+    ['', ''],
+    ['c', '    if (dem1 &gt;= dem2)'],
+    ['c', '        return c1;'],
+    ['', ''],
+    ['c', '    return c2;'],
+    ['', '}'],
+  ],
+  tien: [
+    ['s', 'void sapXep(int a[], int n)          <span class="cm">// giam dan</span>'],
+    ['s', '{'],
+    ['s', '    for (int i = 0; i &lt; n - 1; i++)'],
+    ['s', '        for (int j = i + 1; j &lt; n; j++)'],
+    ['s', '            if (a[i] &lt; a[j])'],
+    ['s', '            { swap a[i], a[j] }'],
+    ['s', '}'],
+    ['', ''],
+    ['', 'int thamLam(int t[], int chon[], int S, int n)'],
+    ['', '{'],
+    ['i', '    int dem = 0;'],
+    ['i', '    int conLai = S;'],
+    ['', '    for (int i = 0; i &lt; n; i++)'],
+    ['', '    {'],
+    ['if', '        if (t[i] &lt;= conLai)'],
+    ['take', '        {'],
+    ['take', '            chon[dem] = t[i];'],
+    ['take', '            dem++;'],
+    ['take', '            conLai -= t[i];'],
+    ['take', '        }'],
+    ['', ''],
+    ['stop', '        if (conLai == 0)'],
+    ['stop', '            return dem;'],
+    ['', '    }'],
+    ['', ''],
+    ['fail', '    return 0;'],
+    ['', '}'],
+  ],
+  can: [
+    ['s', '<span class="cm">// sap xep giam dan</span>'],
+    ['s', 'for (int i = 0; i &lt; n - 1; i++)'],
+    ['s', '    for (int j = i + 1; j &lt; n; j++)'],
+    ['s', '        if (w[i] &lt; w[j]) { swap w[i], w[j] }'],
+    ['', ''],
+    ['i', 'int conLai = M;'],
+    ['', ''],
+    ['', 'for (int i = 0; i &lt; n; i++) {'],
+    ['if', '    if (w[i] &lt;= conLai) {'],
+    ['take', '        chon[dem] = w[i];'],
+    ['take', '        dem++;'],
+    ['take', '        conLai -= w[i];'],
+    ['take', '    }'],
+    ['', ''],
+    ['stop', '    if (conLai == 0)'],
+    ['stop', '        break;'],
+    ['', '}'],
+    ['', ''],
+    ['fail', 'if (conLai != 0) {'],
+    ['fail', '    printf("-1\\n");'],
+    ['ok', '} else {'],
+    ['ok', '    printf("So qua can: %d\\n", dem);'],
+    ['ok', '    <span class="cm">// in cac qua can da chon</span>'],
+    ['ok', '}'],
+  ],
+};
+
+const esc = s => $('<i>').text(String(s)).html();
+const ph = s => `<span class="ph">${s}</span>`;
+
+/* ===== Chia để trị: sinh frame từ cây đệ quy ===== */
+function buildDC(cfg) {
+  const nodes = [], F = [];
+  const add = (l, r, d) => nodes.push({ l, r, d, v: null, st: 'pending' }) - 1;
+  const snap = o => F.push(Object.assign({ nodes: nodes.map(n => ({ ...n })), dep: [], pick: [], res: '' }, o));
+  function rec(id) {
+    const nd = nodes[id], { l, r } = nd;
+    if (l === r) {
+      const b = cfg.base(l); nd.v = b.v; nd.st = 'done';
+      snap({ act: id, hl: ['b'], msg: ph('Cơ sở') + b.msg, pick: b.pick || [] });
+      return b.v;
+    }
+    const mid = (l + r) >> 1;
+    const L = add(l, mid, nd.d + 1), R = add(mid + 1, r, nd.d + 1);
+    nd.st = 'wait';
+    snap({ act: id, hl: ['d'], msg: ph('Chia') + `mid = (${l} + ${r}) / 2 = ${mid} → [${l}..${mid}] và [${mid + 1}..${r}]` });
+    const lv = rec(L), rv = rec(R);
+    const c = cfg.combine(lv, rv); nd.v = c.v; nd.st = 'done';
+    snap({ act: id, dep: [L, R], hl: ['c'], msg: ph('Kết hợp') + c.msg, pick: c.pick || [] });
+    return c.v;
+  }
+  const root = add(0, cfg.arr.length - 1, 0);
+  snap({ act: root, hl: ['m'], msg: ph('Gọi') + `Gọi trên cả đoạn [0..${cfg.arr.length - 1}]` });
+  nodes[root].st = 'wait';
+  const v = rec(root);
+  const fin = cfg.final(v);
+  snap({ act: root, hl: ['m'], msg: ph('Kết quả') + fin.msg, res: fin.res, pick: fin.pick || [] });
+  F.forEach((f, i) => f.sub = `bước ${i + 1}/${F.length}`);
+  return { type: 'dc', arr: cfg.arr, mark: cfg.mark || (() => false), show: cfg.show || (v => esc(v)),
+           depth: Math.max(...nodes.map(n => n.d)) + 1, frames: F };
+}
+
+/* ===== Đối xứng ===== */
+function buildPal(s) {
+  const F = [], n = s.length, ok = [], stack = [];
+  let l = 0, r = n - 1, ret;
+  const snap = o => F.push(Object.assign({ l, r, ok: ok.slice(), bad: [], stack: stack.map(x => ({ ...x })), res: '' }, o));
+  while (true) {
+    stack.push({ t: `doiXung(${l}, ${r})` });
+    if (l >= r) { ret = 1; snap({ hl: ['b1'], msg: ph('Cơ sở') + `l = ${l} ≥ r = ${r} → return 1` }); break; }
+    if (s[l] !== s[r]) { ret = 0; snap({ hl: ['b2'], bad: [l, r], msg: ph('Cơ sở') + `'${esc(s[l])}' ≠ '${esc(s[r])}' → return 0` }); break; }
+    ok.push(l, r);
+    snap({ hl: ['rec'], msg: ph('Đệ quy') + `'${esc(s[l])}' = '${esc(s[r])}' → gọi doiXung(${l + 1}, ${r - 1})` });
+    l++; r--;
+  }
+  stack.forEach(x => x.ret = ret);
+  snap({ hl: ['m'], bad: ret ? [] : [l, r], msg: ph('Trả về') + `Giá trị ${ret} được trả ngược qua ${stack.length} lời gọi`,
+         res: ret ? 'Chuỗi đối xứng' : 'Chuỗi không đối xứng' });
+  F.forEach((f, i) => f.sub = `bước ${i + 1}/${F.length}`);
+  return { type: 'pal', arr: s.split(''), frames: F };
+}
+
+/* ===== Tham lam ===== */
+function buildGreedy(t, S, kind) {   // kind: 'tien' (bài 3) | 'can' (bài 4)
+  const F = [], nm = kind === 'tien' ? 't' : 'w', T = kind === 'tien' ? 'S' : 'M';
+  let arr = t.slice(), st = {}, chosen = [], left = S, cur = -1;
+  const snap = o => F.push(Object.assign({ arr: arr.slice(), st: { ...st }, chosen: chosen.slice(), left, cur, res: '' }, o));
+  snap({ hl: [], msg: ph('Dữ liệu') + `${nm} = {${t.join(', ')}}, ${T} = ${S}` });
+  arr.sort((a, b) => b - a);
+  snap({ hl: ['s'], msg: ph('Sắp xếp') + `Giảm dần → ưu tiên ${kind === 'tien' ? 'tờ' : 'quả'} lớn trước` });
+  snap({ hl: ['i'], msg: ph('Khởi tạo') + `conLai = ${T} = ${S}` });
+  let done = false;
+  for (let i = 0; i < arr.length; i++) {
+    cur = i;
+    if (arr[i] <= left) {
+      const was = left; left -= arr[i]; chosen.push(arr[i]); st[i] = 'take';
+      const stop = left === 0;
+      snap({ hl: ['if', 'take'].concat(stop ? ['stop'] : []),
+             msg: ph('Chọn') + `${nm}[${i}] = ${arr[i]} ≤ ${was} → chọn, conLai = ${left}${stop ? ' → dừng' : ''}` });
+      if (stop) { done = true; break; }
+    } else {
+      st[i] = 'skip';
+      snap({ hl: ['if'], msg: ph('Bỏ qua') + `${nm}[${i}] = ${arr[i]} &gt; conLai = ${left}` });
+    }
+  }
+  cur = -1;
+  if (done) snap({ hl: kind === 'tien' ? ['stop'] : ['ok'], msg: ph('Kết quả') + `Đủ ${T} với ${chosen.length} ${kind === 'tien' ? 'tờ' : 'quả cân'}`,
+                   res: `${chosen.length} ${kind === 'tien' ? 'tờ' : 'quả'}: ${chosen.join(' + ')} = ${S}` });
+  else snap({ hl: ['fail'], msg: ph('Kết quả') + `Hết ${kind === 'tien' ? 'tờ tiền' : 'quả cân'} mà conLai = ${left} ≠ 0`,
+              res: kind === 'tien' ? 'return 0 → không đổi được' : 'In ra -1' });
+  F.forEach((f, i) => f.sub = `bước ${i + 1}/${F.length}`);
+  return { type: 'greedy', S, frames: F, nm };
+}
+
+/* ===== Danh sách slide ===== */
+let D = {};
+const SLIDES = [
+  { g: 'Bài 1', tag: 'a', kick: 'Bài 1 · Chia để trị trên mảng', title: 'Tổng các phần tử', fn: 'tongPhanTu', code: 'tong',
+    data: () => `a = {${D.a.join(', ')}}`,
+    build: () => { const a = D.a; return buildDC({ arr: a,
+      base: l => ({ v: a[l], msg: `left = right = ${l} → a[${l}] = ${a[l]}` }),
+      combine: (L, R) => ({ v: L + R, msg: `tongTrai + tongPhai = ${L} + ${R} = ${L + R}` }),
+      final: v => ({ msg: `Tổng = ${v}`, res: `Tổng phần tử = ${v}` }) }); } },
+  { g: 'Bài 1', tag: 'b', kick: 'Bài 1 · Chia để trị trên mảng', title: 'Số lần xuất hiện x', fn: 'soLanXuatHienX', code: 'dem',
+    data: () => `a = {${D.a.join(', ')}} · x = ${D.x}`,
+    build: () => { const a = D.a, x = D.x; return buildDC({ arr: a, mark: i => a[i] === x,
+      base: l => ({ v: a[l] === x ? 1 : 0, msg: `a[${l}] = ${a[l]} ${a[l] === x ? '=' : '≠'} ${x} → return ${a[l] === x ? 1 : 0}` }),
+      combine: (L, R) => ({ v: L + R, msg: `soLanTrai + soLanPhai = ${L} + ${R} = ${L + R}` }),
+      final: v => ({ msg: `${x} xuất hiện ${v} lần`, res: `Số lần xuất hiện ${x} = ${v}` }) }); } },
+  { g: 'Bài 1', tag: 'c', kick: 'Bài 1 · Chia để trị trên mảng', title: 'Vị trí phần tử nhỏ nhất', fn: 'phanTuNhoNhat', code: 'min',
+    data: () => `a = {${D.a.join(', ')}}`,
+    build: () => { const a = D.a; return buildDC({ arr: a,
+      show: v => `${a[v]}<small> @${v}</small>`,
+      base: l => ({ v: l, msg: `left = right → return vị trí ${l}`, pick: [l] }),
+      combine: (L, R) => { const v = a[L] <= a[R] ? L : R;
+        return { v, pick: [v], msg: `a[${L}] = ${a[L]} ${a[L] <= a[R] ? '≤' : '&gt;'} a[${R}] = ${a[R]} → vị trí ${v}` }; },
+      final: v => ({ msg: `Nhỏ nhất tại vị trí ${v}`, res: `Vị trí ${v} (a[${v}] = ${a[v]})`, pick: [v] }) }); } },
+  { g: 'Bài 2', tag: 'a', kick: 'Bài 2 · Chuỗi ký tự', title: 'Đếm ký tự c', fn: 'demKyTu', code: 'demKyTu',
+    data: () => `chuoi = "${esc(D.s)}" · c = '${esc(D.c)}'`,
+    build: () => { const s = D.s.split(''), c = D.c; return buildDC({ arr: s, mark: i => s[i] === c,
+      base: l => ({ v: s[l] === c ? 1 : 0, msg: `chuoi[${l}] = '${esc(s[l])}' ${s[l] === c ? '=' : '≠'} '${esc(c)}' → ${s[l] === c ? 1 : 0}` }),
+      combine: (L, R) => ({ v: L + R, msg: `${L} + ${R} = ${L + R}` }),
+      final: v => ({ msg: `'${esc(c)}' xuất hiện ${v} lần`, res: `Số lần xuất hiện '${c}' = ${v}` }) }); } },
+  { g: 'Bài 2', tag: 'b', kick: 'Bài 2 · Chuỗi ký tự', title: 'Kiểm tra đối xứng', fn: 'doiXung', code: 'doiXung',
+    data: () => `chuoi = "${esc(D.p)}"`,
+    build: () => buildPal(D.p) },
+  { g: 'Bài 2', tag: 'c', kick: 'Bài 2 · Chuỗi ký tự', title: 'Ký tự xuất hiện nhiều nhất', fn: 'timNhieuNhat', code: 'nhieu',
+    data: () => `chuoi = "${esc(D.s)}"`,
+    build: () => { const s = D.s.split(''), cnt = ch => s.filter(x => x === ch).length; return buildDC({ arr: s,
+      show: v => `'${esc(v)}'`,
+      base: l => ({ v: s[l], msg: `l = r = ${l} → '${esc(s[l])}'` }),
+      combine: (c1, c2) => { const d1 = cnt(c1), d2 = cnt(c2), v = d1 >= d2 ? c1 : c2;
+        return { v, msg: `dem('${esc(c1)}') = ${d1}, dem('${esc(c2)}') = ${d2} → '${esc(v)}'` }; },
+      final: v => ({ msg: `'${esc(v)}' xuất hiện nhiều nhất`, res: `'${v}' xuất hiện ${cnt(v)} lần` }) }); } },
+  { g: 'Bài 3', tag: '3', kick: 'Bài 3 · Tham lam', title: 'Đổi tiền ít tờ nhất', fn: 'thamLam', code: 'tien',
+    data: () => `t = {${D.t.join(', ')}} · S = ${D.S}`,
+    build: () => buildGreedy(D.t, D.S, 'tien') },
+  { g: 'Bài 4', tag: '4', kick: 'Bài 4 · Tham lam', title: 'Chọn quả cân cân bằng M', fn: 'main', code: 'can',
+    data: () => `w = {${D.w.join(', ')}} · M = ${D.M}`,
+    build: () => buildGreedy(D.w, D.M, 'can') },
+];
+
+/* ===== Vẽ ===== */
+const CW = 56;
+function stripHtml(arr, cls, pt) {
+  return '<div class="strip">' + arr.map((v, i) =>
+    `<div class="cell ${cls(i)}"><div class="ix">${i}</div><div class="v">${esc(v)}</div>${pt ? `<div class="pt">${pt(i)}</div>` : ''}</div>`
+  ).join('') + '</div>';
+}
+
+function vizHtml(M, f) {
+  if (M.type === 'dc') {
+    const a = f.nodes[f.act];
+    let h = '<div class="dc">' + stripHtml(M.arr, i => [
+      a && i >= a.l && i <= a.r ? 'in' : '', M.mark(i) ? 'mk' : '', f.pick.includes(i) ? 'pick' : ''].join(' '));
+    h += `<div class="tree" style="width:${M.arr.length * CW}px;height:${M.depth * 52}px">`;
+    f.nodes.forEach((n, id) => {
+      const c = [n.st, id === f.act ? 'act fresh' : '', f.dep.includes(id) ? 'dep' : ''].join(' ');
+      h += `<div class="nd ${c}" style="left:${n.l * CW + 3}px;width:${(n.r - n.l + 1) * CW - 6}px;top:${n.d * 52}px">
+              <span class="rg">[${n.l === n.r ? n.l : n.l + '..' + n.r}]</span>
+              <span class="val">${n.v === null ? '&nbsp;' : M.show(n.v)}</span></div>`;
+    });
+    return h + '</div></div>';
+  }
+  if (M.type === 'pal') {
+    const done = f.stack.some(x => x.ret !== undefined);
+    const strip = stripHtml(M.arr, i => [f.ok.includes(i) ? 'ok' : '', f.bad.includes(i) ? 'bad' : '',
+      !done && (i === f.l || i === f.r) ? 'cur' : ''].join(' '),
+      i => done ? '' : [i === f.l ? 'l' : '', i === f.r ? 'r' : ''].filter(Boolean).join(' = '));
+    const st = `<div class="stack" style="min-height:${(M.frames.at(-1).stack.length + 1) * 38}px">` + `<div class="cap">ngăn xếp lời gọi ↑</div>` + f.stack.map((x, i) =>
+      `<div class="${i === f.stack.length - 1 && !done ? 'top' : ''}">${x.t}${x.ret !== undefined ? `<b>→ ${x.ret}</b>` : ''}</div>`).join('') + '</div>';
+    return `<div class="pal">${strip}${st}</div>`;
+  }
+  // greedy
+  const strip = stripHtml(f.arr, i => [f.st[i] || '', i === f.cur ? 'cur' : ''].join(' '), i => i === f.cur ? '↑ i' : '');
+  const segs = f.chosen.map(v => `<div class="seg" style="flex:0 0 ${v / M.S * 100}%">${v}</div>`).join('');
+  return `<div class="gr">${strip}<div class="gbar">${segs}</div><div class="glab"><span>0</span><span>${M.nm === 't' ? 'S' : 'M'} = ${M.S}</span></div>
+          <div class="left">conLai =<b>${f.left}</b></div></div>`;
+}
+
+/* Phóng to phần mô phỏng cho vừa khoảng trống còn lại (tối đa ×2.6) */
+function fit($s, draw) {
+  const $viz = $s.find('.viz'), $box = $s.find('.fitbox'), $fit = $box.children('.fit');
+  $fit.css('transform', 'none');
+  if (draw) draw();
+  const w = $fit[0].offsetWidth, h = $fit[0].offsetHeight;
+  const gap = parseFloat($viz.css('row-gap')) || 0;
+  const aw = $viz.width() - 8;
+  const ah = $viz.height() - $s.find('.msg').outerHeight() - $s.find('.res').outerHeight() - gap * 2 - 8;
+  const k = Math.max(0.5, Math.min(aw / w, ah / h, 2.6));
+  $fit.css('transform', `scale(${k})`);
+  $box.css({ width: w * k, height: h * k });
+}
+
+function codeHtml(lines, f) {
+  return lines.map(([tag, txt]) => `<span class="ln${tag && f.hl.includes(tag) ? ' hot' : ''}">${txt}</span>`).join('');
+}
+
+let MODELS = [], G = [], g = 0;
+
+function buildDeck() {
+  MODELS = SLIDES.map(s => s.build());
+  let h = '';
+  SLIDES.forEach((s, si) => {
+    h += `<section class="slide">
+      <div class="sh"><div><div class="kicker">${s.kick}</div>
+        <h2><span>${/[abc]/.test(s.tag) ? s.tag + ')' : ''}</span> ${s.title}<code>${s.fn}()</code></h2></div>
+        <div class="data">${s.data()}</div></div>
+      <div class="sb"><pre class="code"></pre>
+        <div class="viz"><div class="fitbox"><div class="fit vz"></div></div><div class="msg"></div><div class="res"></div></div></div>
+    </section>`;
+  });
+  $('.track').html(h);
+  let d = '', last = '';
+  SLIDES.forEach((s, si) => {
+    if (s.g !== last) { d += `<span class="g">${s.g}</span>`; last = s.g; }
+    d += `<span class="dot" data-si="${si}" title="${s.title}">${/[abc]/.test(s.tag) ? s.tag : '●'}</span>`;
+  });
+  $('.dots').html(d);
+  G = [];
+  MODELS.forEach((M, si) => M.frames.forEach((f, fi) => G.push({ si, fi })));
+}
+
+function render() {
+  const { si, fi } = G[g], M = MODELS[si], f = M.frames[fi], $s = $('.slide').eq(si);
+  $('.track').css('transform', `translateX(${-si * 100}vw)`);
+  const $code = $s.find('.code').html(codeHtml(CODE[SLIDES[si].code], f));
+  const $hot = $code.find('.hot').first();
+  if ($hot.length) {
+    const top = $hot[0].offsetTop - $code[0].offsetTop, H = $code[0].clientHeight;
+    if (top < $code[0].scrollTop + 20 || top > $code[0].scrollTop + H - 60) $code.scrollTop(top - H / 3);
+  }
+  $s.find('.vz').html(vizHtml(M, f));
+  $s.find('.msg').html(f.msg);
+  $s.find('.res').text(f.res);
+  fit($s);
+  $('.dot').removeClass('on').eq(si).addClass('on');
+  $('.counter').text(f.sub);
+  $('.prev').prop('disabled', g === 0);
+  $('.next, .skip').prop('disabled', g === G.length - 1);
+}
+
+const go = n => { g = Math.max(0, Math.min(G.length - 1, n)); render(); };
+const firstOf = si => G.findIndex(x => x.si === si);
+function skip() {
+  const si = G[g].si; let n = g;
+  while (n + 1 < G.length && G[n + 1].si === si) n++;
+  go(n === g ? n + 1 : n);
+}
+
+function load() {
+  const $e = $('.cfg .err').text('');
+  const nums = id => $(id).val().trim().split(/[\s,]+/).filter(Boolean).map(Number);
+  const bad = arr => !arr.length || arr.some(x => !Number.isInteger(x));
+  const a = nums('#in-a'), x = Number($('#in-x').val()), t = nums('#in-t'), S = Number($('#in-S').val()),
+        w = nums('#in-w'), M = Number($('#in-M').val()), s = $('#in-s').val(), c = $('#in-c').val(), p = $('#in-p').val();
+  if (bad(a) || a.length < 2 || a.length > 10 || !Number.isInteger(x)) return $e.text('Bài 1: mảng 2..10 số nguyên, x nguyên'), false;
+  if (s.length < 2 || s.length > 10 || c.length !== 1 || !p.length || p.length > 10) return $e.text('Bài 2: chuỗi 2..10 ký tự, c đúng 1 ký tự'), false;
+  if (bad(t) || t.some(v => v < 1) || t.length > 10 || !(S > 0)) return $e.text('Bài 3: tờ tiền nguyên dương (≤ 10 tờ), S > 0'), false;
+  if (bad(w) || w.some(v => v < 1) || w.length > 10 || !(M > 0)) return $e.text('Bài 4: quả cân nguyên dương (≤ 10 quả), M > 0'), false;
+  D = { a, x, s, c, p, t, S, w, M };
+  return true;
+}
+
+$(function () {
+  load(); buildDeck(); render();
+  $('.next').on('click', () => go(g + 1));
+  $('.prev').on('click', () => go(g - 1));
+  $('.skip').on('click', skip);
+  $('.dots').on('click', '.dot', function () { go(firstOf(+$(this).data('si'))); });
+  $('.gear').on('click', () => $('.cfg').toggleClass('on'));
+  $(window).on('resize', render);
+  $('.apply').on('click', () => {
+    if (!load()) return;
+    const si = G[g].si; buildDeck(); g = firstOf(si); render(); $('.cfg').removeClass('on');
+  });
+  $(document).on('keydown', e => {
+    if ($(e.target).is('input')) { if (e.key === 'Enter') $('.apply').click(); return; }
+    const si = G[g].si;
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); e.shiftKey ? skip() : go(g + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(g - 1); }
+    else if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); const n = firstOf(si + 1); if (n >= 0) go(n); }
+    else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(firstOf(Math.max(0, si - (g === firstOf(si) ? 1 : 0)))); }
+  });
+});
+</script>
+</body>
+</html>

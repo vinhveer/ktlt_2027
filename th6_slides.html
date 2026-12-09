@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TH6 – Quy hoạch động</title>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fcfcfb; --card: #fff; --text: #111; --muted: #6b6a66; --border: rgb(0 0 0 / 13%);
+  --accent: #1c64c4; --accent-bg: #d6e7fc; --base: #f1f3f5; --win: #e8590c; --lose: #adb5bd; --bad: #e03131;
+  --path: #d3f9d8; --take: #2b8a3e; --green: #2f9e44; --new: #eaf2fd; --hot: #ffe9a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414; --card: #1c1c1b; --text: #f0efec; --muted: #9d9c94; --border: rgb(255 255 255 / 13%);
+    --accent: #6da7ec; --accent-bg: #0e3466; --base: #252524; --win: #ff922b; --lose: #5c5f63; --bad: #ff6b6b;
+    --path: #173f20; --take: #2f9e44; --green: #51cf66; --new: #17263a; --hot: #4d3d00;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+       background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+.mono, pre, table.grid, .d { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ---- deck ---- */
+.deck { flex: 1; overflow: hidden; }
+.track { display: flex; height: 100%; transition: transform .45s ease; }
+.slide { flex: 0 0 100vw; height: 100%; padding: 20px 36px 12px; display: flex; flex-direction: column; gap: 12px; }
+.sh { display: flex; align-items: flex-end; gap: 16px; }
+.sh .kicker { font-size: 13px; color: var(--muted); letter-spacing: .02em; }
+.sh h2 { font-size: 26px; font-weight: 650; }
+.sh h2 span { color: var(--accent); }
+.fx { margin-left: auto; font: 15px ui-monospace, Menlo, monospace; padding: 6px 12px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--card); text-align: right; }
+.fx small { display: block; font: 12px -apple-system, sans-serif; color: var(--muted); }
+.sb { flex: 1; min-height: 0; display: flex; gap: 24px; }
+
+/* ---- code ---- */
+pre.code { flex: 0 0 38%; position: relative; overflow: auto; background: var(--card); border: 1px solid var(--border);
+           border-radius: 10px; padding: 12px 8px; font-size: 13.5px; line-height: 1.5; }
+.ln { display: block; padding: 0 8px; border-left: 3px solid transparent; white-space: pre; min-height: 1.5em; }
+.ln.ph { color: var(--muted); opacity: .6; }
+.ln.new { background: var(--new); border-left-color: var(--accent); }
+.ln.hot { background: var(--hot); font-weight: 650; }
+.cm { color: var(--muted); }
+
+/* ---- vùng mô phỏng (tự phóng to) ---- */
+.viz { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.fitbox { position: relative; flex: 0 0 auto; }
+.fit { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
+
+.tw { position: relative; }
+.tw svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+table.grid { border-collapse: collapse; font-size: 18px; }
+.grid th, .grid td { border: 1px solid var(--border); width: 46px; height: 42px; text-align: center; }
+.grid th { font-weight: 500; color: var(--muted); font-size: 14px; }
+.grid th.ix { font-size: 11px; height: 22px; opacity: .8; }
+.grid th.set, .grid th.rl { width: auto; padding: 0 8px; white-space: nowrap; font-size: 13px; }
+.grid th.set b { color: var(--text); }
+.grid th.hh { color: var(--accent); background: var(--accent-bg); font-weight: 700; opacity: 1; }
+.grid th.hh b { color: var(--accent); }
+.grid td.base { background: var(--base); }
+.grid td.grp { background: var(--new); }
+.grid td.dep { box-shadow: inset 0 0 0 2px var(--lose); }
+.grid td.path { background: var(--path); }
+.grid td.take { background: var(--take); color: #fff; font-weight: 700; }
+.grid td.ans { box-shadow: inset 0 0 0 3px var(--win); font-weight: 700; }
+.grid td.cur { outline: 3px solid var(--accent); outline-offset: -3px; font-weight: 700; }
+.grid td.cur:not(.take) { background: var(--accent-bg); }
+.grid td.fresh { animation: pop .3s ease-out; }
+@keyframes pop { from { transform: scale(1.35); } }
+
+.a-win  { stroke: var(--win);   fill: var(--win); }
+.a-lose { stroke: var(--lose);  fill: var(--lose); stroke-dasharray: 4 4; }
+.a-neu  { stroke: var(--muted); fill: var(--muted); }
+.a-copy { stroke: var(--lose);  fill: var(--lose); }
+.a-path { stroke: var(--green); fill: var(--green); }
+.a-old  { stroke: var(--green); fill: var(--green); opacity: .45; }
+.tw svg line { stroke-width: 3; fill: none; }
+.tw svg .a-copy line { stroke-width: 2; }
+.tw svg polygon { stroke: none; stroke-dasharray: none; }
+.tw svg rect { stroke: none; stroke-dasharray: none; opacity: 1; }
+.tw svg text { font: 700 13px -apple-system, sans-serif; fill: #fff; stroke: none; }
+.grid.mini2 td, .grid.mini2 th { width: 92px; height: 80px; font-size: 24px; }
+.grid.mini2 th.rl { font-size: 17px; }
+
+/* ---- lời giải thích ---- */
+.msg { text-align: center; }
+.slide.k-step .msg { min-height: 172px; }
+.q { font-size: 21px; margin-bottom: 8px; }
+.why { font-size: 18px; }
+.f { font: 15px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 8px; }
+.opts { display: flex; gap: 14px; justify-content: center; }
+.opt { border: 1px solid var(--border); border-radius: 10px; padding: 8px 16px; min-width: 230px; max-width: 340px;
+       background: var(--card); text-align: left; }
+.opt.win { border: 2px solid var(--win); }
+.opt.off { opacity: .45; }
+.ot { font-weight: 700; font-size: 16px; }
+.od { font-size: 14px; color: var(--muted); }
+.ov { font: 700 19px ui-monospace, Menlo, monospace; margin-top: 2px; }
+.opt.win .ov { color: var(--win); }
+.res { font: 600 24px ui-monospace, Menlo, monospace; color: var(--green); min-height: 1.4em; text-align: center; }
+.slide.k-intro .res { font: 600 19px -apple-system, sans-serif; }
+
+/* ---- slide mở đầu ---- */
+.intro { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 820px; }
+.def { font-size: 22px; padding: 12px 20px; border-left: 4px solid var(--accent); background: var(--card); border-radius: 6px; }
+.cap { font-size: 17px; color: var(--muted); text-align: center; }
+.cap b { color: var(--text); }
+.bigf { display: flex; align-items: flex-start; gap: 10px; font: 600 26px ui-monospace, Menlo, monospace; }
+.bigf .term { display: flex; flex-direction: column; align-items: center; padding: 4px 10px; border-bottom: 3px solid var(--accent); }
+.bigf .term small { font: 14px -apple-system, sans-serif; color: var(--muted); margin-top: 6px; }
+.lines { display: flex; flex-direction: column; gap: 10px; font-size: 19px; }
+.ladder { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rung { display: flex; gap: 14px; align-items: baseline; padding: 6px 18px; border: 1px solid var(--border); border-radius: 8px;
+        background: var(--card); min-width: 340px; justify-content: space-between; font-size: 17px; }
+.rung span { color: var(--muted); }
+.rung b { font: 600 19px ui-monospace, Menlo, monospace; }
+.rung.on { border-color: var(--accent); background: var(--accent-bg); }
+.down { color: var(--muted); font-size: 16px; line-height: 1; }
+.grid.words td, .grid.words th { width: 120px; font-size: 18px; }
+.grid.words th { font-size: 14px; }
+.boxes { display: flex; gap: 16px; width: 100%; }
+.box { flex: 1; border: 2px solid var(--border); border-radius: 10px; padding: 14px 18px; background: var(--card); font-size: 17px; }
+.box h4 { font-size: 19px; margin-bottom: 6px; }
+.box.bad { border-color: var(--bad); }
+.box.good { border-color: var(--green); }
+.srow { display: flex; align-items: flex-end; gap: 12px; }
+.srow .sl { font: 600 17px ui-monospace, Menlo, monospace; color: var(--muted); width: 28px; padding-bottom: 12px; }
+
+.strip { display: flex; }
+.cell { width: 56px; text-align: center; }
+.cell .ix { font-size: 11px; color: var(--muted); height: 18px; }
+.cell .v { margin: 0 2px; height: 46px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px;
+           font: 600 19px ui-monospace, Menlo, monospace; background: var(--card); }
+.cell.in .v { background: var(--accent-bg); border-color: var(--accent); }
+.cell.dim .v { opacity: .3; }
+.cell.take .v { background: var(--take); color: #fff; border-color: var(--take); }
+.cell.skip .v { opacity: .35; text-decoration: line-through; }
+.cell.cur .v { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cell.best .v { background: var(--accent-bg); outline: 3px solid var(--accent); outline-offset: -3px; opacity: 1; text-decoration: none; }
+.cell .pt { height: 20px; font: 700 13px ui-monospace, Menlo, monospace; color: var(--accent); }
+.gr { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 600px; }
+.gbar { width: 100%; height: 42px; display: flex; border: 2px dashed var(--border); border-radius: 8px; overflow: hidden; }
+.gbar .seg { background: var(--take); color: #fff; display: grid; place-items: center; font: 700 15px ui-monospace, Menlo, monospace;
+             border-right: 2px solid var(--bg); }
+.glab { display: flex; justify-content: space-between; width: 100%; font-size: 13px; color: var(--muted); margin-top: -12px; }
+.left { font-size: 18px; }
+.left b { font: 700 28px ui-monospace, Menlo, monospace; color: var(--accent); margin-left: 6px; }
+
+/* ---- thanh điều khiển ---- */
+.bar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 36px; border-top: 1px solid var(--border); position: relative; }
+.bar button { font: inherit; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border);
+              background: var(--card); color: var(--text); cursor: pointer; }
+.bar button.next { background: var(--accent); border-color: var(--accent); color: #fff; padding: 5px 20px; }
+.bar button:disabled { opacity: .35; cursor: default; }
+.dots { display: flex; align-items: center; gap: 6px; margin: 0 auto; font-size: 13px; color: var(--muted); }
+.dots .g { margin: 0 4px 0 12px; }
+.dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center;
+       cursor: pointer; font-size: 12px; }
+.dot.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.counter { color: var(--muted); font-size: 13px; min-width: 110px; text-align: right; }
+.cfg { position: absolute; right: 36px; bottom: 56px; background: var(--card); border: 1px solid var(--border);
+       border-radius: 10px; padding: 14px; display: none; gap: 8px; flex-direction: column; font-size: 13px; }
+.cfg.on { display: flex; }
+.cfg input[type=text] { font: 13px ui-monospace, Menlo, monospace; padding: 4px 8px; border: 1px solid var(--border);
+             border-radius: 6px; background: var(--bg); color: var(--text); width: 180px; }
+.cfg label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.cfg .err { color: var(--bad); }
+body.rec .bar button { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="deck"><div class="track"></div></div>
+
+<div class="bar">
+  <button class="prev" title="←">◀</button>
+  <button class="next" title="→ / Space">Tiến ▶</button>
+  <button class="skip" title="Shift + →">⏭ Hết slide</button>
+  <div class="dots"></div>
+  <span class="counter"></span>
+  <button class="gear" title="Đổi dữ liệu">⚙</button>
+  <div class="cfg">
+    <b>Bài 1</b>
+    <label>Tờ tiền t <input type="text" id="in-t" value="1 3 4 5"></label>
+    <label>Tổng S <input type="text" id="in-s" value="7"></label>
+    <b>Bài 2</b>
+    <label>s1 <input type="text" id="in-a" value="ABCBDAB"></label>
+    <label>s2 <input type="text" id="in-b" value="BDCABA"></label>
+    <label style="justify-content:flex-start"><input type="checkbox" id="in-slow"> Điền từng ô (không điền nhanh)</label>
+    <span class="err"></span>
+    <button class="apply">Áp dụng</button>
+  </div>
+</div>
+
+<script>
+const STEPS = ['Khai báo bảng DP', 'Khởi tạo trạng thái cơ sở', 'Duyệt các trạng thái', 'Lấy kết quả', 'Truy vết nghiệm'];
+const PROBS = [
+  { id: 'coin', name: 'Bài 1 · Đổi tiền ít tờ nhất (mỗi tờ dùng 1 lần)',
+    intro: [['?', 'Vì sao không dùng tham lam?'], ['Ý', 'Ý tưởng: chia thành câu hỏi nhỏ']] },
+  { id: 'lcs', name: 'Bài 2 · Xâu con chung dài nhất (LCS)',
+    intro: [['?', 'Bài toán và vì sao cần bảng'], ['Ý', 'Ý tưởng: chia thành câu hỏi nhỏ']] },
+];
+const NSL = 7;   // mỗi bài: 2 slide mở đầu + 5 bước
+
+/* Code giống th6_bai1.cpp / th6_bai2.cpp, đặt vào khung mock_th6.cpp.
+   [bước, code, placeholder, tag] — bước 0: dòng của khung (luôn hiện).
+   Chưa tới bước: hiện placeholder ('…' hoặc 'for ()'), null/không có = ẩn. tag: tô đậm khi frame chỉ tới. */
+const B = '    <span class="cm">…</span>', B2 = '            <span class="cm">…</span>';
+const CODE = {
+  coin: [
+    [0, 'int main()'],
+    [0, '{'],
+    [0, '    // 1. Khai bao bang DP'],
+    [1, '    vector&lt;vector&lt;int&gt;&gt; dp;', B],
+    [1, '    dp.resize(n + 1, vector&lt;int&gt;(S + 1, INF));'],
+    [0, ''],
+    [0, '    // 2. Khoi tao trang thai co so'],
+    [2, '    dp[0][0] = 0;', B],
+    [0, ''],
+    [0, '    // 3. Duyet cac trang thai'],
+    [3, '    for (int i = 1; i &lt;= n; i++)', '    for ()'],
+    [0, '    {'],
+    [3, '        for (int j = 0; j &lt;= S; j++)', '        for ()'],
+    [0, '        {'],
+    [0, '            // Xet cac lua chon'],
+    [3, '            // TH1. Khong chon to tien', B2, 'a'],
+    [3, '            dp[i][j] = dp[i - 1][j];', null, 'a'],
+    [0, ''],
+    [0, '            // Chon ket qua toi uu'],
+    [3, '            // TH2. Chon to tien (neu it to hon)', B2, 'b'],
+    [3, '            if (j &gt;= t[i])', null, 'b'],
+    [3, '                dp[i][j] = min(dp[i][j],', null, 'b'],
+    [3, '                               dp[i - 1][j - t[i]] + 1);', null, 'b'],
+    [0, '        }'],
+    [0, '    }'],
+    [0, ''],
+    [0, '    // 4. Lay ket qua'],
+    [4, '    if (dp[n][S] == INF)', B],
+    [4, '    {'],
+    [4, '        cout &lt;&lt; "Khong co nghiem!";'],
+    [4, '        return 0;'],
+    [4, '    }'],
+    [4, '    cout &lt;&lt; "So to tien it nhat: " &lt;&lt; dp[n][S];'],
+    [0, ''],
+    [0, '    // 5. Truy vet nghiem'],
+    [5, '    vector&lt;int&gt; result;', B, 's'],
+    [5, '    int j = S;', null, 's'],
+    [5, '    for (int i = n; i &gt;= 1 &amp;&amp; j &gt; 0; i--)', null, 'l'],
+    [5, '    {', null, 'l'],
+    [5, '        if (dp[i][j] != dp[i - 1][j])', null, 'c'],
+    [5, '        {', null, 't'],
+    [5, '            result.push_back(t[i]);', null, 't'],
+    [5, '            j -= t[i];', null, 't'],
+    [5, '        }', null, 't'],
+    [5, '    }', null, 'l'],
+    [5, '    reverse(result.begin(), result.end());', null, 'd'],
+    [0, '}'],
+  ],
+  lcs: [
+    [0, 'int main()'],
+    [0, '{'],
+    [0, '    // 1. Khai bao bang DP'],
+    [1, '    int m = s1.length();', B],
+    [1, '    int n = s2.length();'],
+    [1, '    vector&lt;vector&lt;int&gt;&gt; dp;'],
+    [0, ''],
+    [0, '    // 2. Khoi tao trang thai co so'],
+    [2, '    dp.resize(m + 1, vector&lt;int&gt;(n + 1, 0));', B],
+    [0, ''],
+    [0, '    // 3. Duyet cac trang thai'],
+    [3, '    for (int i = 1; i &lt;= m; i++)', '    for ()'],
+    [0, '    {'],
+    [3, '        for (int j = 1; j &lt;= n; j++)', '        for ()'],
+    [0, '        {'],
+    [0, '            // Xet cac lua chon'],
+    [3, '            // TH1. Hai ky tu giong nhau', B2, 'a'],
+    [3, '            if (s1[i - 1] == s2[j - 1])', null, 'a'],
+    [3, '                dp[i][j] = dp[i - 1][j - 1] + 1;', null, 'a'],
+    [0, ''],
+    [0, '            // Chon ket qua toi uu'],
+    [3, '            // TH2. Hai ky tu khac nhau', B2, 'b'],
+    [3, '            else', null, 'b'],
+    [3, '                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1]);', null, 'b'],
+    [0, '        }'],
+    [0, '    }'],
+    [0, ''],
+    [0, '    // 4. Lay ket qua'],
+    [4, '    cout &lt;&lt; "Do dai LCS: " &lt;&lt; dp[m][n];', B],
+    [0, ''],
+    [0, '    // 5. Truy vet nghiem'],
+    [5, '    string result;', B, 's'],
+    [5, '    int i = m;', null, 's'],
+    [5, '    int j = n;', null, 's'],
+    [5, '    while (i &gt; 0 &amp;&amp; j &gt; 0)', null, 'l'],
+    [5, '    {', null, 'l'],
+    [5, '        if (s1[i - 1] == s2[j - 1])', null, 'a'],
+    [5, '        {', null, 'a'],
+    [5, '            result.push_back(s1[i - 1]);', null, 'a'],
+    [5, '            i--;', null, 'a'],
+    [5, '            j--;', null, 'a'],
+    [5, '        }', null, 'a'],
+    [5, '        else if (dp[i - 1][j] &gt;= dp[i][j - 1])', null, 'b'],
+    [5, '            i--;', null, 'b'],
+    [5, '        else', null, 'c'],
+    [5, '            j--;', null, 'c'],
+    [5, '    }', null, 'l'],
+    [5, '    reverse(result.begin(), result.end());', null, 'd'],
+    [0, '}'],
+  ],
+};
+
+/* ===================== tiện ích ===================== */
+const INF = Infinity;
+const esc = s => $('<i>').text(String(s)).html();
+const k = (i, j) => i + ',' + j;
+const fmt = v => (v === null || v === undefined) ? '' : (v === INF ? '✗' : v);
+const D = (i, j) => `<span class="d">dp[${i}][${j}]</span>`;
+const old = arr => arr.map(a => ({ ...a, kind: 'old' }));
+const range = (a, b) => a === b ? a : `${a} → ${b}`;
+
+const whyHtml = (q, why, f) => `<div class="q">${q}</div>` + (why ? `<div class="why">${why}</div>` : '') + (f ? `<div class="f">${f}</div>` : '');
+const cardsHtml = (q, opts, f) => (q ? `<div class="q">${q}</div>` : '') + '<div class="opts">' +
+  opts.map(o => `<div class="opt ${o.win ? 'win' : ''} ${o.off ? 'off' : ''}"><div class="ot">${o.t}</div><div class="od">${o.d}</div><div class="ov">${o.v}</div></div>`).join('') +
+  '</div>' + (f ? `<div class="f">${f}</div>` : '');
+
+function stripHtml(arr, cls, opt = {}) {
+  return '<div class="strip">' + arr.map((v, i) =>
+    `<div class="cell ${cls ? cls(i) : ''}"><div class="ix">${opt.ixf ? opt.ixf(i) : i}</div><div class="v">${esc(v)}</div>` +
+    (opt.pt ? `<div class="pt">${opt.pt(i)}</div>` : '') + '</div>').join('') + '</div>';
+}
+function miniTable(rows, cols, cell, extra = '') {
+  const hasC = cols.some(c => c.lab !== ''), hasR = rows.some(r => r.lab !== '');
+  let h = `<div class="tw"><table class="grid ${extra}">` + (hasC ? `<tr>${hasR ? '<th></th>' : ''}` + cols.map(c => `<th>${c.lab}</th>`).join('') + '</tr>' : '');
+  rows.forEach(r => {
+    h += '<tr>' + (hasR ? `<th class="rl">${r.lab}</th>` : '');
+    cols.forEach(c => { const x = cell(r.i, c.j) || {}; h += `<td data-k="${r.i},${c.j}" class="${x.cls || ''}">${x.v === undefined ? '' : x.v}</td>`; });
+    h += '</tr>';
+  });
+  return h + '</table><svg></svg></div>';
+}
+
+/* ===================== BÀI 1 ===================== */
+function buildCoin(t, S, slow) {
+  const n = t.length, T = [0, ...t];
+  const dp = Array.from({ length: n + 1 }, () => Array(S + 1).fill(INF)); dp[0][0] = 0;
+  const optB = (i, j) => j >= T[i] ? dp[i - 1][j - T[i]] + 1 : null;
+  for (let i = 1; i <= n; i++) for (let j = 0; j <= S; j++) { const a = dp[i - 1][j], b = optB(i, j); dp[i][j] = b !== null && b < a ? b : a; }
+  const ans = dp[n][S];
+  const set = (i, hi) => '{' + T.slice(1, i + 1).map((x, q) => hi && q + 1 === i ? `<b>${x}</b>` : x).join(', ') + '}';
+  const use = i => i === 0 ? 'không có tờ nào' : `chỉ dùng ${set(i)}`;
+  const nto = x => x === INF ? 'không được' : `${x} tờ`;
+  const opt = []; { let j = S; if (ans !== INF) for (let i = n; i >= 1 && j > 0; i--) if (dp[i][j] !== dp[i - 1][j]) { opt.push(i); j -= T[i]; } }
+  const F = [];
+  const push = (slide, o) => F.push(Object.assign({ slide, hl: [], arrows: [], res: '', sub: '', msg: '' }, o));
+
+  /* ---- slide 0: tham lam thất bại ---- */
+  const srt = t.map((v, q) => ({ v, idx: q + 1 })).sort((x, y) => y.v - x.v);
+  let left = S, st = {}, chosen = [], cur = -1;
+  const gviz = extra => `<div class="gr"><div class="cap">Các tờ tiền, đã sắp <b>giảm dần</b> · cần tạo <b>S = ${S}</b></div>` +
+    stripHtml(srt.map(x => x.v), q => [st[q] || '', q === cur ? 'cur' : '', extra ? extra(q) : ''].join(' '), { pt: q => q === cur ? '↑' : '' }) +
+    `<div class="gbar">${chosen.map(v => `<div class="seg" style="flex:0 0 ${v / S * 100}%">${v}</div>`).join('')}</div>` +
+    `<div class="glab"><span>0</span><span>S = ${S}</span></div><div class="left">còn thiếu <b>${left}</b></div></div>`;
+  push(0, { html: gviz(), msg: whyHtml('Thử lại cách <b>tham lam</b> của TH5', 'Luôn lấy tờ lớn nhất còn vừa với số tiền còn thiếu'), sub: 'tham lam' });
+  for (let q = 0; q < srt.length && left > 0; q++) {
+    cur = q; const v = srt[q].v;
+    if (v <= left) { const was = left; left -= v; chosen.push(v); st[q] = 'take';
+      push(0, { html: gviz(), msg: whyHtml(`Lấy ${v}`, `${v} ≤ ${was} → lấy, còn thiếu ${left}`), sub: 'tham lam' }); }
+    else { st[q] = 'skip'; push(0, { html: gviz(), msg: whyHtml(`Bỏ qua ${v}`, `${v} &gt; ${left} → không vừa`), sub: 'tham lam' }); }
+  }
+  cur = -1;
+  const optVals = opt.map(i => T[i]).reverse();
+  const optPos = new Set(srt.map((x, q) => opt.includes(x.idx) ? q : -1).filter(q => q >= 0));
+  let verdict, why;
+  if (ans === INF) { verdict = 'Không có cách nào tạo đúng ' + S; why = 'Cả tham lam lẫn quy hoạch động đều báo không có nghiệm'; }
+  else if (left !== 0) { verdict = `Tham lam: <b>không đổi được</b> (còn thiếu ${left})`; why = `Nhưng ${optVals.join(' + ')} = ${S} chỉ cần <b>${ans} tờ</b>!`; }
+  else if (chosen.length > ans) { verdict = `Tham lam: ${chosen.length} tờ`; why = `Nhưng ${optVals.join(' + ')} = ${S} chỉ cần <b>${ans} tờ</b>!`; }
+  else { verdict = `Lần này tham lam đúng (${ans} tờ)`; why = 'Nhưng với t = {1, 3, 4, 5}, S = 7 nó sẽ sai → cần cách luôn đúng'; }
+  push(0, { html: gviz(q => optPos.has(q) ? 'best' : ''), msg: whyHtml(verdict, why), sub: 'so sánh',
+    res: 'Lấy tờ lớn trước chưa chắc tốt → phải xét cả hai khả năng: lấy / không lấy' });
+
+  /* ---- slide 1: ý tưởng (không dùng công thức) ---- */
+  let ei = n, ej = S, found = false;
+  for (let i = n; i >= 2 && !found; i--) { const b = optB(i, S); if (b !== null && b < dp[i - 1][S]) { ei = i; ej = S; found = true; } }
+  for (let i = n; i >= 1 && !found; i--) for (let j = S; j >= 0 && !found; j--) { const b = optB(i, j); if (b !== null && b < dp[i - 1][j]) { ei = i; ej = j; found = true; } }
+  const ti = T[ei], ea = dp[ei - 1][ej], eb = optB(ei, ej), ev = dp[ei][ej], pickB = eb !== null && eb < ea;
+  const ladder = T.slice(1).map((x, q) => `<div class="rung${q + 1 === ei ? ' on' : ''}"><span>${q ? 'thêm tờ ' + x : 'bắt đầu với tờ ' + x}</span><b>${set(q + 1, true)}</b></div>`).join('<div class="down">↓</div>');
+  push(1, { sub: 'chia nhỏ', html: `<div class="intro">
+      <div class="def">Câu hỏi lớn: có <b>${set(n)}</b>, tạo tổng <b>${S}</b> → ít nhất mấy tờ?</div>
+      <div class="cap">Khó trả lời ngay → <b>thêm từng tờ một</b>, mỗi lần ghi lại kết quả cho mọi tổng 0 → ${S}</div>
+      <div class="ladder">${ladder}</div></div>`,
+    msg: whyHtml('Mỗi hàng của bảng = thêm một tờ mới', 'Mỗi ô là một câu hỏi nhỏ: <b>có các tờ này, tạo tổng này → ít nhất mấy tờ?</b>') });
+  const mini = filled => miniTable(
+    [{ i: ei - 1, lab: `chỉ có ${ei - 1 ? set(ei - 1) : '{ }'}` }, { i: ei, lab: `thêm tờ <b>${ti}</b>` }],
+    Array.from({ length: S + 1 }, (_, j) => ({ j, lab: j })),
+    (i, j) => i === ei - 1 ? { v: fmt(dp[i][j]), cls: j === ej || (eb !== null && j === ej - ti) ? 'dep' : '' }
+                           : (j === ej ? { v: filled ? fmt(ev) : '?', cls: 'cur' } : {}));
+  const miniArrows = filled => {
+    const a = [{ a: [ei - 1, ej], b: [ei, ej], kind: filled ? (pickB ? 'lose' : 'win') : 'neu', label: `không dùng ${ti}` }];
+    if (eb !== null) a.push({ a: [ei - 1, ej - ti], b: [ei, ej], kind: filled ? (pickB ? 'win' : 'lose') : 'neu', label: `dùng ${ti}: thêm 1 tờ` });
+    return a;
+  };
+  const ideaCards = filled => cardsHtml('', [
+    { t: `Không dùng tờ ${ti}`, d: `giống lúc chưa có tờ ${ti} → xem <b>ô ngay trên</b>`, v: filled ? nto(ea) : '?', win: filled && !pickB },
+    eb !== null
+      ? { t: `Dùng tờ ${ti}`, d: `còn thiếu ${ej} − ${ti} = ${ej - ti} → xem <b>hàng trên, cột ${ej - ti}</b>, rồi thêm 1 tờ`, win: filled && pickB,
+          v: filled ? (dp[ei - 1][ej - ti] === INF ? 'không được' : `${dp[ei - 1][ej - ti]} + 1 = ${eb} tờ`) : '?' }
+      : { t: `Dùng tờ ${ti}`, d: `tờ ${ti} lớn hơn tổng ${ej}`, v: 'không dùng được', off: true }]);
+  push(1, { sub: 'thêm 1 tờ', html: `<div class="intro"><div class="cap">Đã biết kết quả khi chỉ có <b>${ei - 1 ? set(ei - 1) : '{ }'}</b>. Giờ thêm tờ <b>${ti}</b> — tạo tổng <b>${ej}</b> thì sao?</div>
+      ${ideaCards(false)}${mini(false)}</div>`, arrows: miniArrows(false),
+    msg: whyHtml(`Có thêm tờ ${ti}: chỉ có 2 cách`, `Dùng nó, hoặc không dùng nó — cả hai đều tra được ở <b>hàng ngay trên</b>`) });
+  push(1, { sub: 'chọn ít tờ hơn', html: `<div class="intro"><div class="cap">Đã biết kết quả khi chỉ có <b>${ei - 1 ? set(ei - 1) : '{ }'}</b>. Giờ thêm tờ <b>${ti}</b> — tạo tổng <b>${ej}</b> thì sao?</div>
+      ${ideaCards(true)}${mini(true)}</div>`, arrows: miniArrows(true),
+    msg: whyHtml('Cách nào ít tờ hơn thì chọn', `→ có ${set(ei)}, tạo tổng ${ej} cần <b>${nto(ev)}</b>`) });
+  push(1, { sub: 'ô nào cũng vậy', html: `<div class="intro">` +
+      miniTable([{ i: 0, lab: 'hàng trên' }, { i: 1, lab: 'thêm tờ X' }],
+        [{ j: 0, lab: '…' }, { j: 1, lab: 'lùi X cột' }, { j: 2, lab: '…' }, { j: 3, lab: 'tổng đang xét' }],
+        (i, j) => i === 0 ? (j === 1 ? { v: 'B', cls: 'dep' } : j === 3 ? { v: 'A', cls: 'dep' } : {}) : (j === 3 ? { v: '?', cls: 'cur' } : {}), 'mini2 words') +
+      `<div class="lines"><div>Không dùng X → lấy <b>A</b> (ô ngay trên)</div>
+       <div>Dùng X → lấy <b>B</b> (hàng trên, lùi X cột) rồi thêm 1 tờ</div>
+       <div>Chọn cách <b>ít tờ hơn</b>. Tổng nhỏ hơn X thì không dùng được X → chép A.</div></div></div>`,
+    arrows: [{ a: [0, 3], b: [1, 3], kind: 'win', label: 'không dùng X' }, { a: [0, 1], b: [1, 3], kind: 'win', label: 'dùng X: thêm 1 tờ' }],
+    msg: whyHtml('Ô nào cũng làm y hệt như vậy', 'Chỉ cần nhìn 2 ô ở hàng ngay trên') });
+  push(1, { sub: 'hàng đầu', html: `<div class="intro">` +
+      miniTable([{ i: 0, lab: 'chưa có tờ nào' }], Array.from({ length: S + 1 }, (_, j) => ({ j, lab: j })), (i, j) => ({ v: fmt(dp[0][j]), cls: 'base' })) +
+      `<div class="lines"><div>Chưa có tờ nào: tổng 0 cần 0 tờ, tổng khác thì <b>✗</b> (không tạo được)</div>
+       <div>Mỗi hàng chỉ cần hàng ngay trên → điền <b>từ trên xuống</b></div></div></div>`,
+    msg: whyHtml('Hàng đầu tiên biết sẵn', 'Giờ chỉ việc điền bảng: slide 1 → 5') });
+
+  /* ---- slide 2..6: 5 bước code ---- */
+  const vals = Array.from({ length: n + 1 }, () => Array(S + 1).fill(null));
+  const snap = (step, o) => push(1 + step, Object.assign({ step, vals: vals.map(r => r.slice()), cls: {}, hdr: {} }, o));
+  const base = {}; for (let j = 0; j <= S; j++) base[k(0, j)] = 'base';
+
+  snap(1, { msg: whyHtml(`Bảng ${n + 1} hàng × ${S + 1} cột`,
+    `Mỗi hàng thêm một tờ, mỗi cột là một tổng. Ô = <b>có các tờ ở hàng đó, tạo tổng ở cột đó → ít nhất mấy tờ?</b>`) });
+  for (let j = 0; j <= S; j++) vals[0][j] = dp[0][j];
+  snap(2, { cls: { ...base }, msg: whyHtml('Hàng đầu: chưa có tờ nào', 'Tổng 0 cần 0 tờ · tổng khác thì ✗, nghĩa là không tạo được (trong code là INF)') });
+
+  const total = n * (S + 1); let filled = 0;
+  for (let i = 1; i <= n; i++) {
+    const tt = T[i], row = [];
+    for (let j = 0; j <= S; j++) {
+      const a = dp[i - 1][j], b = optB(i, j);
+      row.push({ j, a, b, detail: slow || (b !== null && b !== a), reason: b === null ? 'small' : 'same' });
+    }
+    for (let q = 0; q < row.length;) {
+      const e = row[q];
+      if (e.detail) {
+        const { j, a, b } = e, v = dp[i][j], pB = b !== null && b < a;
+        vals[i][j] = v; filled++;
+        const cls = { ...base, [k(i - 1, j)]: 'dep', [k(i, j)]: 'cur fresh' };
+        const arrows = [{ a: [i - 1, j], b: [i, j], kind: pB ? 'lose' : 'win' }];
+        if (b !== null) { cls[k(i - 1, j - tt)] = 'dep'; arrows.push({ a: [i - 1, j - tt], b: [i, j], kind: pB ? 'win' : 'lose', label: 'thêm 1 tờ' }); }
+        const msg = cardsHtml(`Có ${set(i, true)}, tạo tổng <b>${j}</b>?`, [
+          { t: `Không dùng ${tt}`, d: `${use(i - 1)} để tạo ${j} → ô ngay trên`, v: nto(a), win: !pB },
+          b !== null
+            ? { t: `Dùng ${tt}`, d: `còn thiếu ${j} − ${tt} = ${j - tt} → hàng trên, lùi ${tt} cột, thêm 1 tờ`, win: pB,
+                v: dp[i - 1][j - tt] === INF ? 'không được' : `${dp[i - 1][j - tt]} + 1 = ${b} tờ` }
+            : { t: `Dùng ${tt}`, d: `tờ ${tt} lớn hơn tổng ${j}`, v: 'không dùng được', off: true }]);
+        snap(3, { sub: `đã điền ${filled}/${total} ô`, cls, arrows, hl: b === null ? ['a'] : ['a', 'b'], hdr: { r: i, c: j }, msg });
+        q++;
+      } else {
+        let r = q; while (r + 1 < row.length && !row[r + 1].detail && row[r + 1].reason === e.reason) r++;
+        const cls = { ...base }, arrows = [];
+        for (let x = q; x <= r; x++) { const j = row[x].j; vals[i][j] = dp[i][j]; cls[k(i, j)] = 'grp fresh'; arrows.push({ a: [i - 1, j], b: [i, j], kind: 'copy' }); filled++; }
+        const j1 = row[q].j, j2 = row[r].j;
+        snap(3, { sub: `đã điền ${filled}/${total} ô`, cls, arrows, hl: e.reason === 'small' ? ['a'] : ['a', 'b'], hdr: { r: i },
+          msg: whyHtml(`Điền nhanh: có ${set(i, true)}, tổng ${range(j1, j2)}`, e.reason === 'small'
+            ? `Tổng nhỏ hơn ${tt} → không dùng được tờ ${tt} → <b>chép ô ngay trên</b>`
+            : `Dùng tờ ${tt} không giúp ít tờ hơn → <b>chép ô ngay trên</b>`) });
+        q = r + 1;
+      }
+    }
+  }
+
+  const ok = ans !== INF;
+  snap(4, { cls: { ...base, [k(n, S)]: 'ans cur' }, hdr: { r: n, c: S },
+    msg: whyHtml('Ô góc dưới phải = câu hỏi lớn', ok ? `Có ${set(n)}, tạo tổng ${S} → ít nhất <b>${ans} tờ</b>` : `Không có cách nào tạo đúng tổng ${S} → in "Khong co nghiem!"`),
+    res: ok ? `Số tờ ít nhất = ${ans}` : 'Không có nghiệm!' });
+  if (!ok) { snap(5, { cls: { ...base, [k(n, S)]: 'ans' }, msg: whyHtml('Không có nghiệm', 'Chương trình đã return ở bước 4, không truy vết'), res: 'Không có nghiệm!' }); return { F, dp }; }
+
+  const pc = { ...base, [k(n, S)]: 'path' }, arr = [], res = []; let i = n, j = S;
+  const R = () => `result = { ${res.join(', ')} }`;
+  snap(5, { sub: 'bắt đầu', cls: { ...pc, [k(n, S)]: 'path cur' }, hl: ['s'], hdr: { r: n, c: S }, res: R(),
+    msg: whyHtml(`Bắt đầu ở ô góc dưới phải (${ans} tờ)`, 'Đi ngược lên từng hàng và hỏi: <b>tờ mới của hàng này có được dùng không?</b>') });
+  for (; i >= 1 && j > 0; i--) {
+    const here = dp[i][j], up = dp[i - 1][j], take = here !== up, nj = take ? j - T[i] : j;
+    if (take) { res.push(T[i]); pc[k(i, j)] = 'take'; }
+    const cls = { ...pc, [k(i, j)]: (take ? 'take' : 'path') + ' cur' };
+    cls[k(i - 1, j)] = (cls[k(i - 1, j)] || '') + ' dep';
+    const curA = { a: [i, j], b: [i - 1, nj], kind: 'path', label: take ? `dùng ${T[i]}` : '' };
+    const msg = take
+      ? whyHtml(`Ô này (${nto(here)}) <b>khác</b> ô ngay trên (${nto(up)})`,
+          `Không có tờ ${T[i]} thì không làm được như vậy → <b>đã dùng tờ ${T[i]}</b>, còn thiếu ${j} − ${T[i]} = ${nj}`)
+      : whyHtml(`Ô này <b>giống</b> ô ngay trên (${nto(here)})`,
+          `Không cần tờ ${T[i]} vẫn được như vậy → <b>không dùng tờ ${T[i]}</b>, lên hàng trên`);
+    snap(5, { sub: `hàng i = ${i}`, cls, hl: take ? ['l', 'c', 't'] : ['l', 'c'], hdr: { r: i, c: j }, arrows: [...old(arr), curA], msg, res: R() });
+    arr.push(curA); j = nj;
+    if (!pc[k(i - 1, j)] || pc[k(i - 1, j)] === 'base') pc[k(i - 1, j)] = 'path';
+  }
+  res.reverse();
+  snap(5, { sub: 'xong', cls: { ...pc, [k(i, j)]: pc[k(i, j)] + ' cur' }, hl: ['d'], arrows: old(arr),
+    msg: whyHtml(`Dừng: ${j === 0 ? 'đã đủ tổng' : 'hết tờ'}`, 'Các tờ được nhặt từ dưới lên → đảo ngược lại (reverse)'),
+    res: `${ans} tờ: ${res.join(' + ')} = ${S}` });
+  return { F, dp };
+}
+
+/* ===================== BÀI 2 ===================== */
+function buildLcs(s1, s2, slow) {
+  const m = s1.length, n = s2.length;
+  const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    dp[i][j] = s1[i - 1] === s2[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  const ans = dp[m][n];
+  const p1 = i => i ? `"${esc(s1.slice(0, i))}"` : '"" (rỗng)', p2 = j => j ? `"${esc(s2.slice(0, j))}"` : '"" (rỗng)';
+  const ch = c => `'${esc(c)}'`;
+  // một đáp án (giống cách truy vết của code)
+  const P1 = [], P2 = []; { let i = m, j = n; while (i > 0 && j > 0) { if (s1[i - 1] === s2[j - 1]) { P1.push(i - 1); P2.push(j - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; } }
+  const lcs = P1.slice().reverse().map(x => s1[x]).join('');
+  const F = [];
+  const push = (slide, o) => F.push(Object.assign({ slide, hl: [], arrows: [], res: '', sub: '', msg: '' }, o));
+  const two = (c1, c2) => `<div class="srow"><span class="sl">s1</span>${stripHtml(s1.split(''), c1)}</div>` +
+                          `<div class="srow"><span class="sl">s2</span>${stripHtml(s2.split(''), c2)}</div>`;
+
+  /* ---- slide 0: bài toán ---- */
+  push(0, { sub: 'bài toán', html: `<div class="intro">${two()}<div class="cap">Xâu con = bỏ bớt một số ký tự, <b>giữ nguyên thứ tự</b></div></div>`,
+    msg: whyHtml('Tìm xâu con chung dài nhất của s1 và s2', 'Xâu con phải xuất hiện (đúng thứ tự) trong cả hai xâu') });
+  const S1 = new Set(P1), S2 = new Set(P2);
+  push(0, { sub: 'một đáp án', html: `<div class="intro">${two(i => S1.has(i) ? 'take' : 'dim', j => S2.has(j) ? 'take' : 'dim')}</div>`,
+    msg: ans ? whyHtml(`Một đáp án: "${esc(lcs)}" (độ dài ${ans})`, 'Các ký tự xanh có trong cả hai xâu, đúng thứ tự') : whyHtml('Không có ký tự chung', 'LCS là xâu rỗng') });
+  const big = Math.pow(2, m);
+  push(0, { sub: 'vì sao cần bảng', html: `<div class="intro"><div class="boxes">
+      <div class="box bad"><h4>Thử hết mọi xâu con</h4>s1 có ${big} xâu con, mỗi xâu phải dò trong s2.<br>Xâu dài 30 → hơn <b>1 tỷ</b> xâu con.</div>
+      <div class="box good"><h4>Quy hoạch động</h4>Chỉ ${m + 1} × ${n + 1} = <b>${(m + 1) * (n + 1)} ô</b>, mỗi ô tính 1 lần từ các ô đã có.<br>Xâu dài 30 → khoảng 1000 ô.</div>
+    </div></div>`, msg: whyHtml('Thử hết thì quá chậm', 'Dùng bảng để mỗi bài toán con chỉ giải <b>một lần</b>') });
+
+  /* ---- slide 1: ý tưởng (không dùng công thức) ---- */
+  let mx = null, xx = null;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+    if (s1[i - 1] === s2[j - 1]) { if (dp[i - 1][j - 1] >= 1 || !mx || mx.weak) mx = { i, j, weak: dp[i - 1][j - 1] < 1 }; }
+    else if (dp[i - 1][j] !== dp[i][j - 1]) xx = { i, j };
+  }
+  const ex = { i: Math.max(1, Math.ceil(m * 0.6)), j: Math.max(1, Math.ceil(n * 0.7)) };
+  push(1, { sub: 'chia nhỏ', html: `<div class="intro">
+      <div class="def">Câu hỏi lớn: LCS của <b>${p1(m)}</b> và <b>${p2(n)}</b>?</div>
+      <div class="cap">Chia nhỏ: mỗi ô hỏi về <b>một đoạn đầu</b> của s1 và <b>một đoạn đầu</b> của s2. Ví dụ một ô: <b>${p1(ex.i)}</b> và <b>${p2(ex.j)}</b></div>
+      ${two(i => i < ex.i ? 'in' : 'dim', j => j < ex.j ? 'in' : 'dim')}
+      <div class="cap">Hàng đầu và cột đầu của bảng là <b>xâu rỗng</b></div></div>`,
+    msg: whyHtml('Mỗi ô = một câu hỏi nhỏ', 'Đoạn ngắn dễ trả lời → dùng để trả lời đoạn dài hơn. Mẹo: <b>chỉ nhìn ký tự cuối</b> của hai đoạn') });
+  const mini2 = (i, j, showV) => miniTable(
+    [{ i: i - 1, lab: i - 1 ? ch(s1[i - 2]) : '""' }, { i, lab: ch(s1[i - 1]) }],
+    [{ j: j - 1, lab: j - 1 ? esc(s2[j - 2]) : '""' }, { j, lab: esc(s2[j - 1]) }],
+    (a, b) => a === i && b === j ? { v: showV ? dp[a][b] : '?', cls: 'cur' } : { v: dp[a][b] }, 'mini2');
+  if (mx) {
+    const { i, j } = mx, c = s1[i - 1], d = dp[i - 1][j - 1];
+    push(1, { sub: 'giống nhau', html: `<div class="intro">${two(q => q < i - 1 ? 'in' : q === i - 1 ? 'take' : 'dim', q => q < j - 1 ? 'in' : q === j - 1 ? 'take' : 'dim')}
+        ${cardsHtml('', [{ t: `Dùng luôn ${ch(c)}`, d: `bỏ ${ch(c)} ở cả hai đoạn (${p1(i - 1)} và ${p2(j - 1)}) → xem <b>ô chéo</b>, rồi thêm 1`, v: `${d} + 1 = ${d + 1}`, win: true }])}
+        ${mini2(i, j, true)}</div>`,
+      arrows: [{ a: [i - 1, j - 1], b: [i, j], kind: 'win', label: 'thêm 1' }],
+      msg: whyHtml(`Ký tự cuối giống nhau: ${ch(c)} và ${ch(c)}`, 'Chắc chắn dùng được → lấy ô chéo, thêm 1') });
+  }
+  if (xx) {
+    const { i, j } = xx, c1 = s1[i - 1], c2 = s2[j - 1], top = dp[i - 1][j], lf = dp[i][j - 1], up = top >= lf;
+    push(1, { sub: 'khác nhau', html: `<div class="intro">${two(q => q < i - 1 ? 'in' : q === i - 1 ? 'best' : 'dim', q => q < j - 1 ? 'in' : q === j - 1 ? 'best' : 'dim')}
+        ${cardsHtml('', [
+          { t: `Bỏ ${ch(c1)} (cuối s1)`, d: `${p1(i - 1)} và ${p2(j)} → xem <b>ô trên</b>`, v: top, win: up },
+          { t: `Bỏ ${ch(c2)} (cuối s2)`, d: `${p1(i)} và ${p2(j - 1)} → xem <b>ô trái</b>`, v: lf, win: !up }])}
+        ${mini2(i, j, true)}</div>`,
+      arrows: [{ a: [i - 1, j], b: [i, j], kind: up ? 'win' : 'lose', label: `bỏ ${ch(c1)}` }, { a: [i, j - 1], b: [i, j], kind: up ? 'lose' : 'win', label: `bỏ ${ch(c2)}` }],
+      msg: whyHtml(`Ký tự cuối khác nhau: ${ch(c1)} và ${ch(c2)}`, 'Không dùng được cả hai → bỏ thử từng cái, chọn kết quả <b>dài hơn</b>') });
+  }
+  push(1, { sub: 'ô nào cũng vậy', html: `<div class="intro">` +
+      miniTable([{ i: 0, lab: '' }, { i: 1, lab: '' }], [{ j: 0, lab: '' }, { j: 1, lab: '' }],
+        (i, j) => ({ v: i === 1 && j === 1 ? '?' : (i === 0 && j === 0 ? 'chéo' : i === 0 ? 'trên' : 'trái'), cls: i === 1 && j === 1 ? 'cur' : 'dep' }), 'mini2 words') +
+      `<div class="lines"><div>Ký tự cuối <b>giống</b> → lấy ô <b>chéo</b>, thêm 1</div>
+       <div>Ký tự cuối <b>khác</b> → lấy ô <b>lớn hơn</b> giữa ô trên và ô trái</div>
+       <div>Hàng đầu, cột đầu (xâu rỗng) = 0 · điền từ trên xuống, trái sang phải</div></div></div>`,
+    arrows: [{ a: [0, 0], b: [1, 1], kind: 'win', label: 'giống' }, { a: [0, 1], b: [1, 1], kind: 'neu', label: 'khác' }, { a: [1, 0], b: [1, 1], kind: 'neu', label: 'khác' }],
+    msg: whyHtml('Ô nào cũng làm y hệt như vậy', 'Giờ chỉ việc điền bảng: slide 1 → 5') });
+
+  /* ---- slide 2..6 ---- */
+  const vals = Array.from({ length: m + 1 }, () => Array(n + 1).fill(null));
+  const snap = (step, o) => push(1 + step, Object.assign({ step, vals: vals.map(r => r.slice()), cls: {}, hdr: {} }, o));
+  const base = {};
+  for (let j = 0; j <= n; j++) base[k(0, j)] = 'base';
+  for (let i = 0; i <= m; i++) base[k(i, 0)] = 'base';
+
+  snap(1, { msg: whyHtml(`Bảng ${m + 1} hàng × ${n + 1} cột`, `Ô = <b>LCS của đoạn s1 tới ký tự ở hàng đó, và đoạn s2 tới ký tự ở cột đó</b> · hàng/cột đầu là xâu rỗng`) });
+  for (let j = 0; j <= n; j++) vals[0][j] = 0;
+  for (let i = 0; i <= m; i++) vals[i][0] = 0;
+  snap(2, { cls: { ...base }, msg: whyHtml('Hàng 0 và cột 0 = 0', 'Một trong hai xâu rỗng → không có ký tự chung') });
+
+  const total = m * n; let filled = 0, shownMax = false;
+  for (let i = 1; i <= m; i++) {
+    const row = [];
+    for (let j = 1; j <= n; j++) {
+      const eq = s1[i - 1] === s2[j - 1], top = dp[i - 1][j], lf = dp[i][j - 1];
+      let detail = slow || eq;
+      if (!detail && !shownMax && top !== lf) { detail = true; shownMax = true; }
+      row.push({ j, eq, top, lf, detail });
+    }
+    for (let q = 0; q < row.length;) {
+      const e = row[q];
+      if (e.detail) {
+        const { j, eq, top, lf } = e, c1 = s1[i - 1], c2 = s2[j - 1], v = dp[i][j];
+        vals[i][j] = v; filled++;
+        const cls = { ...base, [k(i, j)]: 'cur fresh' };
+        let arrows, msg, hl;
+        if (eq) {
+          cls[k(i - 1, j - 1)] = 'dep'; hl = ['a'];
+          arrows = [{ a: [i - 1, j - 1], b: [i, j], kind: 'win', label: 'thêm 1' }];
+          msg = cardsHtml(`LCS của ${p1(i)} và ${p2(j)}?`,
+            [{ t: `Ký tự cuối giống nhau: ${ch(c1)} và ${ch(c2)}`, d: `dùng luôn ${ch(c1)}: bỏ nó ở cả hai đoạn → <b>ô chéo</b>, thêm 1`, v: `${dp[i - 1][j - 1]} + 1 = ${v}`, win: true }]);
+        } else {
+          const up = top >= lf; cls[k(i - 1, j)] = 'dep'; cls[k(i, j - 1)] = 'dep'; hl = ['a', 'b'];
+          arrows = [{ a: [i - 1, j], b: [i, j], kind: up ? 'win' : 'lose' }, { a: [i, j - 1], b: [i, j], kind: up ? 'lose' : 'win' }];
+          msg = cardsHtml(`LCS của ${p1(i)} và ${p2(j)}? &nbsp;(${ch(c1)} khác ${ch(c2)})`, [
+            { t: `Bỏ ${ch(c1)} (cuối s1)`, d: `LCS của ${p1(i - 1)} và ${p2(j)} → ô trên`, v: top, win: up },
+            { t: `Bỏ ${ch(c2)} (cuối s2)`, d: `LCS của ${p1(i)} và ${p2(j - 1)} → ô trái`, v: lf, win: !up }]);
+        }
+        snap(3, { sub: `đã điền ${filled}/${total} ô`, cls, arrows, hl, hdr: { r: i, c: j }, msg });
+        q++;
+      } else {
+        let r = q; while (r + 1 < row.length && !row[r + 1].detail) r++;
+        const cls = { ...base }, arrows = [];
+        for (let x = q; x <= r; x++) {
+          const { j, top, lf } = row[x]; vals[i][j] = dp[i][j]; cls[k(i, j)] = 'grp fresh'; filled++;
+          arrows.push(top >= lf ? { a: [i - 1, j], b: [i, j], kind: 'copy' } : { a: [i, j - 1], b: [i, j], kind: 'copy' });
+        }
+        snap(3, { sub: `đã điền ${filled}/${total} ô`, cls, arrows, hl: ['a', 'b'], hdr: { r: i },
+          msg: whyHtml(`Điền nhanh: hàng ${ch(s1[i - 1])}, cột ${range(row[q].j, row[r].j)}`, `Ký tự cuối khác nhau → <b>lấy ô lớn hơn</b> giữa ô trên và ô trái`) });
+        q = r + 1;
+      }
+    }
+  }
+
+  snap(4, { cls: { ...base, [k(m, n)]: 'ans cur' }, hdr: { r: m, c: n },
+    msg: whyHtml('Ô góc dưới phải = câu hỏi lớn', `LCS của cả hai xâu dài <b>${ans}</b>`), res: `Độ dài LCS = ${ans}` });
+
+  const pc = { ...base, [k(m, n)]: 'path' }, arr = []; let res = '', i = m, j = n;
+  const R = () => `result = "${res}"`;
+  snap(5, { sub: 'bắt đầu', cls: { ...pc, [k(m, n)]: 'path cur' }, hl: ['s'], hdr: { r: m, c: n }, res: R(),
+    msg: whyHtml(`Bắt đầu ở ô góc dưới phải (${ans})`, 'Đi ngược lại đúng con đường đã tạo ra giá trị của ô') });
+  while (i > 0 && j > 0) {
+    const c1 = s1[i - 1], c2 = s2[j - 1], top = dp[i - 1][j], lf = dp[i][j - 1];
+    let ni = i, nj = j, msg, hl, take = false;
+    if (c1 === c2) {
+      take = true; res += c1; ni--; nj--; hl = ['l', 'a'];
+      msg = whyHtml(`${ch(c1)} và ${ch(c2)} giống nhau`, `Ô này có được nhờ ghép ${ch(c1)} → <b>lấy ${ch(c1)}</b>, đi chéo ↖`);
+    } else if (top >= lf) {
+      ni--; hl = ['l', 'b'];
+      msg = whyHtml(`${ch(c1)} và ${ch(c2)} khác nhau`, `Ô này chép từ ô lớn hơn: trên ${top}, trái ${lf} → <b>đi lên ↑</b> (bỏ ${ch(c1)})`);
+    } else {
+      nj--; hl = ['l', 'c'];
+      msg = whyHtml(`${ch(c1)} và ${ch(c2)} khác nhau`, `Ô này chép từ ô lớn hơn: trên ${top}, trái ${lf} → <b>sang trái ←</b> (bỏ ${ch(c2)})`);
+    }
+    if (take) pc[k(i, j)] = 'take';
+    const curA = { a: [i, j], b: [ni, nj], kind: 'path', label: take ? c1 : '' };
+    snap(5, { sub: `(${i}, ${j})`, cls: { ...pc, [k(i, j)]: (take ? 'take' : 'path') + ' cur' }, hl, hdr: { r: i, c: j },
+      arrows: [...old(arr), curA], msg, res: R() });
+    arr.push(curA); i = ni; j = nj;
+    if (!pc[k(i, j)] || pc[k(i, j)] === 'base') pc[k(i, j)] = 'path';
+  }
+  const fin = res.split('').reverse().join('');
+  snap(5, { sub: 'xong', cls: { ...pc, [k(i, j)]: 'path cur' }, hl: ['d'], arrows: old(arr),
+    msg: whyHtml(`Dừng: ${i === 0 ? 'hết s1' : 'hết s2'}`, `Các ký tự được nhặt theo thứ tự ngược ("${esc(res)}") → reverse`),
+    res: `LCS = "${fin}" (độ dài ${ans})` });
+  return { F, dp };
+}
+
+/* ===================== vẽ ===================== */
+const P = {};
+let SL = [], G = [], g = 0;
+
+function codeHtml(lines, f) {
+  return lines.map(([st, txt, ph, tag]) => {
+    if (st && st > f.step) return (ph === undefined || ph === null) ? '' : `<span class="ln ph">${ph}</span>`;
+    let c = 'ln';
+    if (st && st === f.step) c += ' new' + (tag && f.hl.includes(tag) ? ' hot' : '');
+    return `<span class="${c}">${txt}</span>`;
+  }).join('');
+}
+
+function tableHtml(p, f) {
+  const { rows, cols, rowLabel, ncol } = P[p];
+  const hc = c => c ? ' hh' : '';
+  let h;
+  if (cols) {
+    h = `<tr><th class="ix"></th><th class="ix">j</th>`;
+    cols.forEach((c, j) => h += `<th class="ix${hc(f.hdr.c === j)}">${j}</th>`);
+    h += `</tr><tr><th class="ix">i</th><th>${rowLabel}</th>`;
+    cols.forEach((c, j) => h += `<th class="${hc(f.hdr.c === j)}">${c}</th>`);
+  } else {
+    h = `<tr><th class="ix">i</th><th class="set">${rowLabel}</th>`;
+    for (let j = 0; j < ncol; j++) h += `<th class="${hc(f.hdr.c === j)}">${j}</th>`;
+  }
+  h += '</tr>';
+  const nc = cols ? cols.length : ncol;
+  rows.forEach((r, i) => {
+    h += `<tr><th class="ix${hc(f.hdr.r === i)}">${i}</th><th class="${cols ? '' : 'set'}${hc(f.hdr.r === i)}">${r}</th>`;
+    for (let j = 0; j < nc; j++) h += `<td data-k="${i},${j}" class="${f.cls[k(i, j)] || ''}">${fmt(f.vals[i][j])}</td>`;
+    h += '</tr>';
+  });
+  return h;
+}
+
+/* Phóng to phần mô phỏng cho vừa khoảng trống còn lại */
+function fit($s, draw, maxK) {
+  const $viz = $s.find('.viz'), $box = $s.find('.fitbox'), $fit = $box.children('.fit');
+  $fit.css('transform', 'none');
+  if (draw) draw();
+  const w = $fit[0].offsetWidth, h = $fit[0].offsetHeight;
+  const gap = parseFloat($viz.css('row-gap')) || 0;
+  const aw = $viz.width() - 8;
+  const ah = $viz.height() - $s.find('.msg').outerHeight() - $s.find('.res').outerHeight() - gap * 2 - 8;
+  const kk = Math.max(0.4, Math.min(aw / w, ah / h, maxK));
+  $fit.css('transform', `scale(${kk})`);
+  $box.css({ width: w * kk, height: h * kk });
+}
+
+/* big = bảng lớn (bước 1–5): mũi tên từ tâm ô, không nhãn để khỏi che số.
+   Bảng nhỏ (slide mở đầu): mũi tên bắt đầu từ mép ô, có nhãn. */
+function drawArrows($tw, arrows, big) {
+  if (!$tw.length) return;
+  const box = $tw[0].getBoundingClientRect();
+  const rect = ([i, j]) => {
+    const r = $tw.find(`td[data-k="${i},${j}"]`)[0].getBoundingClientRect();
+    return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2, w: r.width, h: r.height };
+  };
+  let s = '';
+  for (const a of arrows) {
+    const A = rect(a.a), Bc = rect(a.b), x1 = A.x, y1 = A.y, x2 = Bc.x, y2 = Bc.y;
+    const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    const edge = Math.min(ux ? A.w / 2 / Math.abs(ux) : 1e9, uy ? A.h / 2 / Math.abs(uy) : 1e9);
+    const st = big ? 9 : edge * 0.85;
+    const sx = x1 + ux * st, sy = y1 + uy * st, ex = x2 - ux * 13, ey = y2 - uy * 13;
+    const bx = ex - ux * 11, by = ey - uy * 11, px = -uy * 6, py = ux * 6;
+    s += `<g class="a-${a.kind}"><line x1="${sx}" y1="${sy}" x2="${bx}" y2="${by}"/>
+          <polygon points="${ex},${ey} ${bx + px},${by + py} ${bx - px},${by - py}"/>`;
+    if (a.label && !big) {
+      const mx = sx + (ex - sx) * 0.45, my = sy + (ey - sy) * 0.45;
+      const w = a.label.length * 8 + 14;
+      // dọc: đặt bên trái mũi tên; còn lại: lệch vuông góc khỏi đường
+      const cx = Math.abs(uy) > 0.9 ? mx + 10 + w / 2 : mx - uy * 18, cy = Math.abs(uy) > 0.9 ? my : my + ux * 18;
+      s += `<rect x="${cx - w / 2}" y="${cy - 10}" width="${w}" height="20" rx="10"/>` +
+           `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle">${esc(a.label)}</text>`;
+    }
+    s += '</g>';
+  }
+  $tw.find('svg').attr({ width: box.width, height: box.height }).html(s);
+}
+
+function buildDeck() {
+  SL = []; G = [];
+  PROBS.forEach((pr, pi) => {
+    pr.intro.forEach(([dot, title], x) => SL.push({ p: pr.id, kind: 'intro', title, dot }));
+    STEPS.forEach((name, s) => SL.push({ p: pr.id, kind: 'step', step: s + 1, title: name, dot: s + 1 }));
+  });
+  let h = '';
+  SL.forEach(s => {
+    const pr = PROBS.find(x => x.id === s.p);
+    const head = `<div class="sh"><div><div class="kicker">${pr.name} &nbsp;·&nbsp; ${P[s.p].data}</div>
+      <h2>${s.kind === 'step' ? `<span>${s.step}.</span> ` : ''}${s.title}</h2></div></div>`;
+    const viz = `<div class="viz"><div class="fitbox"><div class="fit vz">${s.kind === 'step' ? '<div class="tw"><table class="grid"></table><svg></svg></div>' : ''}</div></div>
+      <div class="msg"></div><div class="res"></div></div>`;
+    h += `<section class="slide k-${s.kind}">${head}<div class="sb">${s.kind === 'step' ? '<pre class="code"></pre>' : ''}${viz}</div></section>`;
+  });
+  $('.track').html(h);
+  let d = '';
+  PROBS.forEach((pr, pi) => {
+    d += `<span class="g">Bài ${pi + 1}</span>`;
+    SL.forEach((s, si) => { if (s.p === pr.id) d += `<span class="dot" data-si="${si}" title="${s.title}">${s.dot}</span>`; });
+  });
+  $('.dots').html(d);
+  PROBS.forEach((pr, pi) => P[pr.id].frames.forEach((f, fi) => G.push({ p: pr.id, fi, si: pi * NSL + f.slide })));
+}
+
+function render() {
+  const { p, fi, si } = G[g], f = P[p].frames[fi], S = SL[si], $s = $('.slide').eq(si);
+  $('.track').css('transform', `translateX(${-si * 100}vw)`);
+  if (S.kind === 'step') {
+    const $code = $s.find('.code').html(codeHtml(CODE[p], f));
+    const $hot = $code.find('.hot, .new').first();
+    if ($hot.length) {
+      const top = $hot[0].offsetTop, H = $code[0].clientHeight;
+      if (top < $code[0].scrollTop + 20 || top > $code[0].scrollTop + H - 60) $code.scrollTop(top - H / 3);
+    }
+    $s.find('.grid').html(tableHtml(p, f));
+  } else {
+    $s.find('.vz').html(f.html);
+  }
+  $s.find('.msg').html(f.msg);
+  $s.find('.res').text(f.res);
+  fit($s, () => drawArrows($s.find('.tw'), f.arrows, S.kind === 'step'), S.kind === 'step' ? 2.6 : 1.6);
+  $('.dot').removeClass('on').eq(si).addClass('on');
+  $('.counter').text(f.sub);
+  $('.prev').prop('disabled', g === 0);
+  $('.next, .skip').prop('disabled', g === G.length - 1);
+}
+
+const go = n => { g = Math.max(0, Math.min(G.length - 1, n)); render(); };
+const firstOf = si => G.findIndex(x => x.si === si);
+function skip() {
+  const si = G[g].si; let n = g;
+  while (n + 1 < G.length && G[n + 1].si === si) n++;
+  go(n === g ? n + 1 : n);
+}
+
+function load() {
+  const $e = $('.cfg .err').text('');
+  const t = $('#in-t').val().trim().split(/[\s,]+/).filter(Boolean).map(Number), S = Number($('#in-s').val());
+  const a = $('#in-a').val().trim(), b = $('#in-b').val().trim(), slow = $('#in-slow').prop('checked');
+  if (!t.length || t.some(x => !Number.isInteger(x) || x < 1)) return $e.text('Tờ tiền: số nguyên dương'), false;
+  if (t.length > 8) return $e.text('Tối đa 8 tờ'), false;
+  if (!Number.isInteger(S) || S < 1 || S > 16) return $e.text('S trong 1..16'), false;
+  if (!a || !b || /\s/.test(a + b) || a.length > 9 || b.length > 9) return $e.text('s1, s2: 1..9 ký tự, không khoảng trắng'), false;
+  const T = [0, ...t];
+  P.coin = { frames: buildCoin(t, S, slow).F, rowLabel: 'được dùng', cols: null, ncol: S + 1,
+             rows: T.map((_, i) => '{' + T.slice(1, i + 1).map((x, q) => q + 1 === i ? `<b>${x}</b>` : x).join(', ') + '}'),
+             data: `t = {${t.join(', ')}}, S = ${S}` };
+  P.lcs = { frames: buildLcs(a, b, slow).F, rowLabel: 's1', rows: ['∅', ...a.split('').map(esc)], cols: ['∅', ...b.split('').map(esc)],
+            data: `s1 = "${esc(a)}", s2 = "${esc(b)}"` };
+  return true;
+}
+
+$(function () {
+  load(); buildDeck(); render();
+  $('.next').on('click', () => go(g + 1));
+  $('.prev').on('click', () => go(g - 1));
+  $('.skip').on('click', skip);
+  $('.dots').on('click', '.dot', function () { go(firstOf(+$(this).data('si'))); });
+  $('.gear').on('click', () => $('.cfg').toggleClass('on'));
+  $('.apply').on('click', () => {
+    if (!load()) return;
+    const si = G[g].si; buildDeck(); g = Math.max(0, firstOf(si)); render(); $('.cfg').removeClass('on');
+  });
+  $(window).on('resize', render);
+  $(document).on('keydown', e => {
+    if ($(e.target).is('input')) { if (e.key === 'Enter') $('.apply').click(); return; }
+    const si = G[g].si;
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); e.shiftKey ? skip() : go(g + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(g - 1); }
+    else if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); const n = firstOf(si + 1); if (n >= 0) go(n); }
+    else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(firstOf(Math.max(0, si - (g === firstOf(si) ? 1 : 0)))); }
+  });
+
+  /* Chế độ quay video: ?rec&f=N mở thẳng khung N; ?dump xuất lời thoại của mọi khung */
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('rec') || qs.has('dump')) { $('body').addClass('rec'); $('.track').css('transition', 'none'); }
+  if (qs.has('f')) go(+qs.get('f'));
+  if (qs.has('dump')) {
+    const out = []; let prev = [];
+    for (let x = 0; x < G.length; x++) {
+      go(x);
+      const parts = narrParts(x);
+      out.push(parts.filter(p => !(p.d && prev.includes(p.t))).map(p => speakText(p.t)).filter(Boolean).join('. '));
+      prev = parts.map(p => p.t);
+    }
+    $('body').append($('<pre id="dump">').text(JSON.stringify(out)));
+  }
+});
+
+/* ===================== lời thoại cho video ===================== */
+function narrParts(x) {
+  const { si } = G[x], S = SL[si], $s = $('.slide').eq(si), parts = [];
+  if (x === firstOf(si)) {
+    if (si % NSL === 0) parts.push({ t: PROBS.find(p => p.id === S.p).name });
+    parts.push({ t: S.kind === 'step' ? `Bước ${S.step}: ${S.title}` : S.title });
+  }
+  const card = e => $(e).find('.ot, .od, .ov').map((_, c) => $(c).text().trim()).get().filter(v => v && v !== '?').join('. ');
+  const box = e => $(e).find('h4').text() + '. ' + $(e).clone().find('h4').remove().end().html().replace(/<br>/g, '. ').replace(/<[^>]+>/g, '');
+  const take = (e, d) => parts.push({ d, t: $(e).hasClass('opt') ? card(e) : $(e).hasClass('box') ? box(e) : $(e).text().trim() });
+  $s.find('.vz').find('.def, .cap, .opt, .lines > div, .box').each((_, e) => take(e, true));
+  $s.find('.msg').find('.q, .why, .opt').each((_, e) => take(e, false));
+  const r = $s.find('.res').text().trim();
+  if (r) parts.push({ t: r, d: true });
+  return parts.filter(p => p.t);
+}
+function speakText(t) {
+  return t
+    .replace(/result = \{\s*\}/g, 'kết quả chưa có gì').replace(/result = ""/g, 'kết quả chưa có gì')
+    .replace(/\s*\(LCS\)/g, '').replace(/\bDP\b/g, 'quy hoạch động')
+    .replace(/result =/g, 'kết quả gồm')
+    .replace(/\{\s*\}/g, ' chưa có tờ nào ')
+    .replace(/\{([\d,\s]+)\}/g, (m, x) => ' các tờ ' + x.split(',').map(v => v.trim()).join(', ') + ' ')
+    .replace(/"([^"]*)"/g, (m, x) => x ? ' ' + x.split('').join(' ') + ' ' : ' xâu rỗng ')
+    .replace(/'(.)'/g, ' $1 ')
+    .replace(/\(?reverse\)?/g, '').replace(/\(rỗng\)/g, '')
+    .replace(/\bLCS\b/g, 'xâu con chung dài nhất').replace(/\bs1\b/g, 'xâu 1').replace(/\bs2\b/g, 'xâu 2')
+    .replace(/\bTH5\b/g, 'bài thực hành 5').replace(/\bINF\b/g, 'vô cực')
+    .replace(/≤/g, ' nhỏ hơn hoặc bằng ').replace(/≥/g, ' lớn hơn hoặc bằng ').replace(/>/g, ' lớn hơn ').replace(/</g, ' nhỏ hơn ')
+    .replace(/✗/g, ' dấu x ').replace(/\s*\/\s*/g, ' hoặc ').replace(/×/g, ' nhân ').replace(/…/g, ' ')
+    .replace(/(\d)\s*→\s*(\d)/g, '$1 đến $2')
+    .replace(/(\d)\s*[−-]\s*(\d)/g, '$1 trừ $2').replace(/(\d)\s*\+\s*(\d)/g, '$1 cộng $2').replace(/(\d)\s*=\s*(\d)/g, '$1 bằng $2')
+    .replace(/\s=\s/g, ' là ').replace(/[→↓↑←↖—·]/g, ', ').replace(/[()!?:]/g, ', ')
+    .replace(/\s+([,.])/g, '$1').replace(/([,.])\s*[,.]+/g, '$1').replace(/\s+/g, ' ').replace(/^[,.\s]+|[,.\s]+$/g, '').trim();
+}
+</script>
+</body>
+</html>
